@@ -7,8 +7,8 @@ This repo reproduces the modern ETH legged-robotics recipe end to end and **docu
 component well enough to explain it from scratch**. The `docs/` tree is a first-class part of
 the project: each concept is derived, then linked to the exact code that implements it.
 
-> Status: **Phase 0–1 in progress.** See the [roadmap](#roadmap) and
-> [`notes/experiment_log.md`](notes/experiment_log.md).
+> Status: **Phases 0–1 complete, Phase 2 (rough-terrain teacher) in progress.** See the
+> [roadmap](#roadmap) and [`notes/experiment_log.md`](notes/experiment_log.md).
 
 ---
 
@@ -39,10 +39,10 @@ Lee et al. 2020 paradigm, the conceptual core of how quadrupeds like ANYmal walk
 
 Wrote the full policy-gradient progression from a blank file — no RL library, no `stable-baselines`:
 
-| Stage | Key idea | CartPole mean (3 seeds) |
+| Stage | Key idea | Mean return (first three rows 2 seeds, PPO rows 3) |
 |---|---|---|
 | REINFORCE (MC, no baseline) | log-derivative trick, reward-to-go | 104.7 ± 34.1 |
-| REINFORCE + value baseline | E[∇log π · b(s)] = 0 unbiasedness | 355.4 ± 41.8 (+240) |
+| REINFORCE + value baseline | E[∇log π · b(s)] = 0 unbiasedness | 355.4 ± 41.8 |
 | A2C (n-step / GAE bootstrap) | bias-variance dial, TD target | 253.5 ± 64.3 |
 | **PPO discrete** (CartPole-v1) | clipped surrogate, K-epoch minibatches, adv-norm | **500.0 ± 0.0** ✓ |
 | **PPO continuous** (Pendulum-v1) | diagonal Gaussian, learned log-std, tanh-squash Jacobian | **−198.9 ± 16.0** ✓ |
@@ -55,7 +55,7 @@ advantage normalization. Correct **truncation vs termination** bootstrapping und
 GAE unit-tested against hand-computed trajectories; CI: ruff + pytest on every push (GitHub
 Actions, CPU-only — Phase 0 runs without Isaac Sim).
 
-**Phases 1–3 — in progress (see [roadmap](#roadmap))**
+**Phases 1–3 (Phase 1 complete, 2 in progress, 3 not yet trained)**
 
 Go2 flat locomotion training in Isaac Lab, followed by rough-terrain teacher with curriculum and
 domain randomization, followed by DAgger distillation into a recurrent blind student.
@@ -66,8 +66,8 @@ domain randomization, followed by DAgger distillation into a recurrent blind stu
 |---|---|---|
 | PPO @ CartPole-v1 (3 seeds, 150k steps) | **500.0 ± 0.0** | ✓ Phase 0 complete |
 | PPO @ Pendulum-v1 (3 seeds, 400k steps) | **−198.9 ± 16.0** | ✓ Phase 0 complete |
-| Go2 flat velocity tracking error | _target < 0.2 m/s_ | Phase 1 in progress |
-| Teacher: max negotiable stair height | _Phase 2_ | — |
+| Go2 flat velocity tracking error | _target < 0.2 m/s_ | Phase 1 trained; being re-measured (earlier figure used a wrong metric) |
+| Teacher: success going up 15.5–20 cm stairs | 6.7% (n=120), stock Isaac Lab policy 0.8% | Phase 2 gate not met; retraining with a fixed curriculum |
 | Student vs teacher on held-out terrain | _Phase 3_ | — |
 
 ## Quickstart
