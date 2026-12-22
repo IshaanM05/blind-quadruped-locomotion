@@ -46,7 +46,9 @@ def terrain_levels(
     terrain: TerrainImporter = env.scene.terrain
     command = env.command_manager.get_command("base_velocity")
 
-    distance = torch.norm(asset.data.root_pos_w[env_ids, :2] - env.scene.env_origins[env_ids, :2], dim=1)
+    distance = torch.norm(
+        asset.data.root_pos_w[env_ids, :2] - env.scene.env_origins[env_ids, :2], dim=1
+    )
     move_up = distance > terrain.cfg.terrain_generator.size[0] / 2
     move_down = distance < torch.norm(command[env_ids, :2], dim=1) * env.max_episode_length_s * 0.5
     move_down &= ~move_up
@@ -83,7 +85,9 @@ def randomize_friction_and_record(
     else:
         env_ids = env_ids.cpu()
 
-    ranges = torch.tensor([static_friction_range, dynamic_friction_range, restitution_range], device="cpu")
+    ranges = torch.tensor(
+        [static_friction_range, dynamic_friction_range, restitution_range], device="cpu"
+    )
     samples = sample_uniform(ranges[:, 0], ranges[:, 1], (len(env_ids), 3), device="cpu")
 
     total_num_shapes = asset.root_physx_view.max_shapes
@@ -106,7 +110,9 @@ def push_and_record(
     asset: RigidObject | Articulation = env.scene[asset_cfg.name]
 
     vel_w = asset.data.root_vel_w[env_ids]
-    range_list = [velocity_range.get(key, (0.0, 0.0)) for key in ["x", "y", "z", "roll", "pitch", "yaw"]]
+    range_list = [
+        velocity_range.get(key, (0.0, 0.0)) for key in ["x", "y", "z", "roll", "pitch", "yaw"]
+    ]
     ranges = torch.tensor(range_list, device=asset.device)
     delta = sample_uniform(ranges[:, 0], ranges[:, 1], vel_w.shape, device=asset.device)
     asset.write_root_velocity_to_sim(vel_w + delta, env_ids=env_ids)

@@ -19,7 +19,9 @@ import sys
 
 import quadruped_distill.tasks  # noqa: F401  (registers QuadrupedDistill-* gym IDs)
 
-_ISAACLAB_TRAIN_PY = "/home/ishaan/Desktop/IsaacLab-Proj/IsaacLab/scripts/reinforcement_learning/rsl_rl/train.py"
+_ISAACLAB_TRAIN_PY = (
+    "/home/ishaan/Desktop/IsaacLab-Proj/IsaacLab/scripts/reinforcement_learning/rsl_rl/train.py"
+)
 
 if __name__ == "__main__":
     # train.py does `import cli_args` (a sibling module), which only resolves if that directory

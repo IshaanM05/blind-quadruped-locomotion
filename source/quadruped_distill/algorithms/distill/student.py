@@ -21,7 +21,9 @@ class _Memory(nn.Module):
 class Student(nn.Module):
     """GRU(256) -> MLP[256, 128] -> 12 actions, or the same MLP without memory (``hidden=0``)."""
 
-    def __init__(self, obs_dim: int, act_dim: int, hidden: int = 256, mlp: tuple[int, ...] = (256, 128)):
+    def __init__(
+        self, obs_dim: int, act_dim: int, hidden: int = 256, mlp: tuple[int, ...] = (256, 128)
+    ):
         super().__init__()
         self.obs_dim, self.hidden = obs_dim, hidden
         self.memory_a = _Memory(obs_dim, hidden) if hidden else None
@@ -39,7 +41,9 @@ class Student(nn.Module):
         out, new_state = self.memory_a.rnn(obs.unsqueeze(0), state.unsqueeze(0))
         return self.actor(out.squeeze(0)), new_state.squeeze(0)
 
-    def unroll(self, obs: torch.Tensor, starts: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def unroll(
+        self, obs: torch.Tensor, starts: torch.Tensor, state: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Actions for a window ``obs`` (T, N, obs_dim), with gradients through all T steps.
 
         ``starts[t]`` marks envs whose episode BEGINS at step t; their memory is wiped before that
@@ -81,7 +85,9 @@ def load_policy(checkpoint: str, device: torch.device | str = "cpu") -> Policy:
     """Rebuild any of the project's actors from its weights; the critic is ignored."""
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)["model_state_dict"]
     state = {k: v for k, v in state.items() if k.startswith(("actor.", "memory_a."))}
-    idx = sorted(int(k.split(".")[1]) for k in state if k.startswith("actor.") and k.endswith(".weight"))
+    idx = sorted(
+        int(k.split(".")[1]) for k in state if k.startswith("actor.") and k.endswith(".weight")
+    )
     if not idx:
         raise ValueError(f"no 'actor.N.weight' entries in {checkpoint}")
     widths = [state[f"actor.{i}.weight"].shape[0] for i in idx]

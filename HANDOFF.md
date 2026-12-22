@@ -59,6 +59,8 @@ Checkpoints: v1 `logs/rsl_rl/quadruped_distill_rough_go2/2026-09-22_10-54-27/mod
 
 - Stock tasks are baselines only. Rewards, curriculum and randomization are our own composition.
 - Every policy is judged by the same script, terrain, commands and physics, with sample sizes.
+- Before pushing: `ruff format . && ruff check . && pytest -q`. CI checks formatting *before* tests, so one
+  unformatted file means the tests never ran. CI was red from September to 2026-12-23 for that reason.
 - Smoke-test every new config small before a long run. Keep 1500 iterations for headline runs.
 - Log runs in `notes/experiment_log.md` and sessions in `../docs/WORKLOG.md` (outside this repo).
 - `study/` is private and gitignored. Never push it.

@@ -27,7 +27,9 @@ def teacher_share(iteration: int, warmup: int, mode: str) -> float:
 class Window:
     """Fixed-length slice of experience for all envs: (T, N, ...)."""
 
-    def __init__(self, steps: int, num_envs: int, obs_dim: int, act_dim: int, device: torch.device | str):
+    def __init__(
+        self, steps: int, num_envs: int, obs_dim: int, act_dim: int, device: torch.device | str
+    ):
         self.obs = torch.zeros(steps, num_envs, obs_dim, device=device)
         self.label = torch.zeros(steps, num_envs, act_dim, device=device)
         self.start = torch.zeros(steps, num_envs, dtype=torch.bool, device=device)
@@ -50,7 +52,9 @@ def update(
     num_envs, total, count = window.obs.shape[1], 0.0, 0
     for _ in range(epochs):
         for ids in torch.randperm(num_envs, device=window.obs.device).chunk(minibatches):
-            actions, _ = student.unroll(window.obs[:, ids], window.start[:, ids], state[ids].detach())
+            actions, _ = student.unroll(
+                window.obs[:, ids], window.start[:, ids], state[ids].detach()
+            )
             loss = torch.nn.functional.mse_loss(actions, window.label[:, ids])
             optimizer.zero_grad()
             loss.backward()

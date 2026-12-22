@@ -15,15 +15,21 @@ from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+)
 parser.add_argument("--teacher", required=True)
 parser.add_argument("--name", required=True)
 parser.add_argument("--mode", choices=["dagger", "bc"], default="dagger")
 parser.add_argument("--no-memory", action="store_true")
 parser.add_argument("--iterations", type=int, default=1000)
-parser.add_argument("--warmup", type=int, default=100, help="iterations over which the teacher hands over (DAgger)")
+parser.add_argument(
+    "--warmup", type=int, default=100, help="iterations over which the teacher hands over (DAgger)"
+)
 parser.add_argument("--num-envs", type=int, default=4096)
-parser.add_argument("--steps", type=int, default=24, help="window length = truncation of backprop through time")
+parser.add_argument(
+    "--steps", type=int, default=24, help="window length = truncation of backprop through time"
+)
 parser.add_argument("--lr", type=float, default=1e-3, help="decays linearly to a tenth of this")
 parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--sim-device", default="cuda", help="cpu is only for smoke tests")
@@ -57,20 +63,31 @@ def main() -> None:
         raise ValueError("--teacher must be a privileged policy, not a student")
 
     obs = env.reset()[0]
-    env.episode_length_buf = torch.randint_like(env.episode_length_buf, int(env.max_episode_length))  # desynchronise
+    env.episode_length_buf = torch.randint_like(
+        env.episode_length_buf, int(env.max_episode_length)
+    )  # desynchronise
     obs_dim, act_dim = obs["student"].shape[1], env.action_manager.total_action_dim
-    student = (Student(obs_dim, act_dim, 0, (512, 256, 128)) if args.no_memory else Student(obs_dim, act_dim)).to(device)
+    student = (
+        Student(obs_dim, act_dim, 0, (512, 256, 128))
+        if args.no_memory
+        else Student(obs_dim, act_dim)
+    ).to(device)
     optimizer = torch.optim.Adam(student.parameters(), lr=args.lr)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, args.iterations)
     window = Window(args.steps, n, obs_dim, act_dim, device)
 
     run = args.log_root / f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{args.name}"
     run.mkdir(parents=True)
-    (run / "config.json").write_text(json.dumps({k: str(v) for k, v in vars(args).items()}, indent=1))
+    (run / "config.json").write_text(
+        json.dumps({k: str(v) for k, v in vars(args).items()}, indent=1)
+    )
     writer = SummaryWriter(str(run))
 
     def save(iteration: int) -> None:
-        torch.save({"model_state_dict": student.state_dict(), "iter": iteration}, run / f"student_{iteration}.pt")
+        torch.save(
+            {"model_state_dict": student.state_dict(), "iter": iteration},
+            run / f"student_{iteration}.pt",
+        )
 
     start = torch.ones(n, dtype=torch.bool, device=device)
     state = student.initial_state(n, device)
@@ -81,7 +98,11 @@ def main() -> None:
         first_state, falls = state, 0
         with torch.no_grad():
             for t in range(args.steps):
-                window.start[t], window.obs[t], window.label[t] = start, obs["student"], teacher(obs)
+                window.start[t], window.obs[t], window.label[t] = (
+                    start,
+                    obs["student"],
+                    teacher(obs),
+                )
                 action, state = student.step(window.obs[t], state * (~start).unsqueeze(-1))
                 obs, _, terminated, truncated, _ = env.step(
                     torch.where(teacher_drives.unsqueeze(-1), window.label[t], action)
@@ -95,8 +116,11 @@ def main() -> None:
         writer.add_scalar("distill/action_mse", loss, it)
         writer.add_scalar("distill/falls_per_1000s", falls_per_1000s, it)
         writer.add_scalar("distill/teacher_share", share, it)
-        print(f"Learning iteration {it}/{args.iterations}  mse {loss:.4f}  falls/1000s {falls_per_1000s:.1f}  "
-              f"teacher drives {share:.0%}  {time.time() - tic:.1f}s", flush=True)
+        print(
+            f"Learning iteration {it}/{args.iterations}  mse {loss:.4f}  falls/1000s {falls_per_1000s:.1f}  "
+            f"teacher drives {share:.0%}  {time.time() - tic:.1f}s",
+            flush=True,
+        )
         if it % 100 == 0:
             save(it)
     save(args.iterations)

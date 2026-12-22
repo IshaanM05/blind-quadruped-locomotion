@@ -45,7 +45,9 @@ class ReacherSceneCfg(InteractiveSceneCfg):
 
 @configclass
 class ActionsCfg:
-    joint_effort = base_mdp.JointEffortActionCfg(asset_name="robot", joint_names=ACTUATED_JOINTS, scale=20.0)
+    joint_effort = base_mdp.JointEffortActionCfg(
+        asset_name="robot", joint_names=ACTUATED_JOINTS, scale=20.0
+    )
 
 
 @configclass
@@ -54,7 +56,9 @@ class ObservationsCfg:
     class PolicyCfg(ObsGroup):
         joint_pos = ObsTerm(func=base_mdp.joint_pos_rel)
         joint_vel = ObsTerm(func=base_mdp.joint_vel_rel)
-        target = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "target_joint_pos"})
+        target = ObsTerm(
+            func=base_mdp.generated_commands, params={"command_name": "target_joint_pos"}
+        )
 
         def __post_init__(self):
             self.enable_corruption = False
@@ -76,9 +80,15 @@ class CommandsCfg:
 
 @configclass
 class RewardsCfg:
-    reach_target = RewTerm(func=reacher_mdp.joint_target_distance, weight=1.0, params={"command_name": "target_joint_pos"})
+    reach_target = RewTerm(
+        func=reacher_mdp.joint_target_distance,
+        weight=1.0,
+        params={"command_name": "target_joint_pos"},
+    )
     joint_effort_penalty = RewTerm(
-        func=base_mdp.joint_torques_l2, weight=-1e-4, params={"asset_cfg": SceneEntityCfg("robot", joint_names=ACTUATED_JOINTS)}
+        func=base_mdp.joint_torques_l2,
+        weight=-1e-4,
+        params={"asset_cfg": SceneEntityCfg("robot", joint_names=ACTUATED_JOINTS)},
     )
 
 

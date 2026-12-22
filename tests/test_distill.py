@@ -56,7 +56,9 @@ def test_only_the_student_with_memory_can_solve_a_memory_task():
             window.obs[0, :, :2] = cue
             window.start[0] = True
             window.label[:] = cue
-            final[hidden] = update(student, optimizer, window, student.initial_state(64), epochs=1, minibatches=1)
+            final[hidden] = update(
+                student, optimizer, window, student.initial_state(64), epochs=1, minibatches=1
+            )
     assert final[32] < 0.15 and final[0] > 0.6
 
 
@@ -69,7 +71,13 @@ def test_checkpoint_roundtrip_selects_the_right_observations(tmp_path):
     for obs_dim, hidden, group in ((45, 256, "student"), (45, 0, "student"), (235, 0, "policy")):
         net = Student(obs_dim, 12, hidden)
         path = tmp_path / f"{obs_dim}_{hidden}.pt"
-        torch.save({"model_state_dict": net.state_dict() | {"critic.0.weight": torch.zeros(1), "std": torch.ones(12)}}, path)
+        torch.save(
+            {
+                "model_state_dict": net.state_dict()
+                | {"critic.0.weight": torch.zeros(1), "std": torch.ones(12)}
+            },
+            path,
+        )
         policy, obs = load_policy(str(path)), {group: torch.randn(3, obs_dim)}
         assert policy.group == group
         with torch.no_grad():

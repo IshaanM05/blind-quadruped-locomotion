@@ -1,11 +1,11 @@
 """Phases 2 and 3 on rough terrain. Gym IDs (configs in `rough_env_cfg.py`):
 
-    QuadrupedDistill-Rough-Go2-v0                 full teacher
-    QuadrupedDistill-Rough-Go2-NoCurriculum-v0    ablation: no terrain curriculum
-    QuadrupedDistill-Rough-Go2-SymmetricCritic-v0 ablation: no privileged critic
-    QuadrupedDistill-Rough-Go2-Distill-v0         teacher + student observations; also used for evaluation
-    QuadrupedDistill-Rough-Go2-Blind-v0           baseline: PPO on student observations, no memory
-    QuadrupedDistill-Rough-Go2-BlindGRU-v0        baseline: PPO on student observations, GRU
+QuadrupedDistill-Rough-Go2-v0                 full teacher
+QuadrupedDistill-Rough-Go2-NoCurriculum-v0    ablation: no terrain curriculum
+QuadrupedDistill-Rough-Go2-SymmetricCritic-v0 ablation: no privileged critic
+QuadrupedDistill-Rough-Go2-Distill-v0         teacher + student observations; also used for evaluation
+QuadrupedDistill-Rough-Go2-Blind-v0           baseline: PPO on student observations, no memory
+QuadrupedDistill-Rough-Go2-BlindGRU-v0        baseline: PPO on student observations, GRU
 """
 
 import gymnasium as gym

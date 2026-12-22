@@ -29,7 +29,10 @@ _ROBOT_ASSET_CFG = SceneEntityCfg("robot")
 
 
 def track_lin_vel_xy_exp(
-    env: ManagerBasedRLEnv, command_name: str, std: float, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    std: float,
+    asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG,
 ) -> torch.Tensor:
     """Exponential reward for tracking commanded (vx, vy) in the robot's body frame.
 
@@ -44,7 +47,10 @@ def track_lin_vel_xy_exp(
 
 
 def track_ang_vel_z_exp(
-    env: ManagerBasedRLEnv, command_name: str, std: float, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+    env: ManagerBasedRLEnv,
+    command_name: str,
+    std: float,
+    asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG,
 ) -> torch.Tensor:
     """Exponential reward for tracking commanded yaw rate ωz. Same shape as the linear-vel term."""
     asset: RigidObject = env.scene[asset_cfg.name]
@@ -56,25 +62,33 @@ def track_ang_vel_z_exp(
 # --- stage B: regularization (all penalties, negative weights) -------------------------------
 
 
-def lin_vel_z_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG) -> torch.Tensor:
+def lin_vel_z_l2(
+    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+) -> torch.Tensor:
     """Penalize vertical (bounce) velocity — the task only commands planar motion."""
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.square(asset.data.root_lin_vel_b[:, 2])
 
 
-def ang_vel_xy_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG) -> torch.Tensor:
+def ang_vel_xy_l2(
+    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+) -> torch.Tensor:
     """Penalize roll/pitch angular velocity — discourages rocking/wobbling."""
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.root_ang_vel_b[:, :2]), dim=1)
 
 
-def joint_torques_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG) -> torch.Tensor:
+def joint_torques_l2(
+    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+) -> torch.Tensor:
     """Penalize squared joint torque — energy/actuator-stress proxy."""
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.applied_torque[:, asset_cfg.joint_ids]), dim=1)
 
 
-def joint_acc_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG) -> torch.Tensor:
+def joint_acc_l2(
+    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+) -> torch.Tensor:
     """Penalize squared joint acceleration — discourages jerky, high-frequency motion."""
     asset: RigidObject = env.scene[asset_cfg.name]
     return torch.sum(torch.square(asset.data.joint_acc[:, asset_cfg.joint_ids]), dim=1)
@@ -87,10 +101,14 @@ def action_rate_l2(env: ManagerBasedRLEnv) -> torch.Tensor:
     PPO has no reason to prefer a smooth action trajectory over a noisy one that happens to
     average out to the same reward.
     """
-    return torch.sum(torch.square(env.action_manager.action - env.action_manager.prev_action), dim=1)
+    return torch.sum(
+        torch.square(env.action_manager.action - env.action_manager.prev_action), dim=1
+    )
 
 
-def flat_orientation_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG) -> torch.Tensor:
+def flat_orientation_l2(
+    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
+) -> torch.Tensor:
     """Penalize non-flat base orientation via the xy-components of projected gravity.
 
     ``projected_gravity`` is the world gravity vector expressed in the base frame — (0, 0, -1)
@@ -122,11 +140,15 @@ def feet_air_time(
     return reward
 
 
-def undesired_contacts(env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: float) -> torch.Tensor:
+def undesired_contacts(
+    env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: float
+) -> torch.Tensor:
     """Penalize contact force above `threshold` on bodies that shouldn't touch the ground
     (thighs/knees) — without this the policy can find gaits that "kneel-walk" on non-foot links.
     """
     contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
     net_forces = contact_sensor.data.net_forces_w_history
-    is_contact = torch.max(torch.norm(net_forces[:, :, sensor_cfg.body_ids], dim=-1), dim=1)[0] > threshold
+    is_contact = (
+        torch.max(torch.norm(net_forces[:, :, sensor_cfg.body_ids], dim=-1), dim=1)[0] > threshold
+    )
     return torch.sum(is_contact.float(), dim=1)

@@ -44,9 +44,7 @@ def layer_init(layer: nn.Linear, std: float = np.sqrt(2), orthogonal: bool = Tru
 
 
 class GaussianActorCritic(nn.Module):
-    def __init__(
-        self, obs_dim: int, act_dim: int, act_scale: float, orthogonal_init: bool = True
-    ):
+    def __init__(self, obs_dim: int, act_dim: int, act_scale: float, orthogonal_init: bool = True):
         super().__init__()
         self.act_scale = act_scale
         oi = orthogonal_init
@@ -204,8 +202,7 @@ def train(
                 if vloss_clip:
                     v_clip = b_val[mb] + torch.clamp(newval - b_val[mb], -clip, clip)
                     v_loss = (
-                        0.5
-                        * torch.max((newval - b_ret[mb]) ** 2, (v_clip - b_ret[mb]) ** 2).mean()
+                        0.5 * torch.max((newval - b_ret[mb]) ** 2, (v_clip - b_ret[mb]) ** 2).mean()
                     )
                 else:
                     v_loss = 0.5 * ((newval - b_ret[mb]) ** 2).mean()

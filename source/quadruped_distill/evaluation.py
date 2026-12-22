@@ -78,14 +78,18 @@ def curriculum_ceiling(
             vel[new, 0], vel[new, 1] = uniform(k), uniform(k, vel_y_max)
             yaw_rate[new], target[new] = uniform(k), uniform(k, math.pi)
             standing[new] = torch.rand(k, generator=gen) < standing_fraction
-            time_left[new] = resample_s[0] + torch.rand(k, generator=gen) * (resample_s[1] - resample_s[0])
+            time_left[new] = resample_s[0] + torch.rand(k, generator=gen) * (
+                resample_s[1] - resample_s[0]
+            )
         if heading_command:
             error = torch.atan2(torch.sin(target - yaw), torch.cos(target - yaw))
             yaw_rate = (0.5 * error).clamp(-1, 1)
         vel[standing] = 0.0
         yaw_rate = torch.where(standing, torch.zeros_like(yaw_rate), yaw_rate)
         cos, sin = torch.cos(yaw), torch.sin(yaw)
-        pos += dt * torch.stack([cos * vel[:, 0] - sin * vel[:, 1], sin * vel[:, 0] + cos * vel[:, 1]], dim=1)
+        pos += dt * torch.stack(
+            [cos * vel[:, 0] - sin * vel[:, 1], sin * vel[:, 0] + cos * vel[:, 1]], dim=1
+        )
         yaw = yaw + dt * yaw_rate
         time_left -= dt
 

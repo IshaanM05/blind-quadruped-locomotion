@@ -11,7 +11,9 @@ import sys
 
 import quadruped_distill.tasks  # noqa: F401  (registers QuadrupedDistill-* gym IDs)
 
-_ISAACLAB_PLAY_PY = "/home/ishaan/Desktop/IsaacLab-Proj/IsaacLab/scripts/reinforcement_learning/rsl_rl/play.py"
+_ISAACLAB_PLAY_PY = (
+    "/home/ishaan/Desktop/IsaacLab-Proj/IsaacLab/scripts/reinforcement_learning/rsl_rl/play.py"
+)
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(_ISAACLAB_PLAY_PY))

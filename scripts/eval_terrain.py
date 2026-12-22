@@ -24,10 +24,14 @@ from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+)
 parser.add_argument("--policy", action="append", required=True, metavar="NAME=CHECKPOINT")
 parser.add_argument("--physics", choices=["nominal", "randomized"], default="nominal")
-parser.add_argument("--num-envs", type=int, default=2000, help="multiple of 200 fills every cell evenly")
+parser.add_argument(
+    "--num-envs", type=int, default=2000, help="multiple of 200 fills every cell evenly"
+)
 parser.add_argument("--rounds", type=int, default=2)
 parser.add_argument("--terrain-seed", type=int, default=2026)
 parser.add_argument("--sim-device", default="cuda", help="cpu is only for smoke tests")
@@ -41,7 +45,11 @@ import quadruped_distill.tasks  # noqa: E402,F401  (registers the gym IDs)
 import torch  # noqa: E402
 from quadruped_distill.algorithms.distill import load_policy  # noqa: E402
 from quadruped_distill.evaluation import MaskedMean, wilson_interval  # noqa: E402
-from quadruped_distill.tasks.rough.eval_env import make_eval_env, start_trial  # noqa: E402
+from quadruped_distill.tasks.rough.eval_env import (  # noqa: E402
+    make_eval_env,
+    spread_over_terrain,
+    start_trial,
+)
 
 GOAL_M, LIMIT_S, SPEED = 3.5, 12.0, (0.5, 1.0)
 
@@ -71,16 +79,27 @@ def run_round(env, policy, seed: int) -> dict[str, torch.Tensor]:
         active &= ~success
         if not active.any():
             break
-    return {"success": success, "fell": fell, "err_xy": err_xy.mean, "err_yaw": err_yaw.mean,
-            "progress": progress}
+    return {
+        "success": success,
+        "fell": fell,
+        "err_xy": err_xy.mean,
+        "err_yaw": err_yaw.mean,
+        "progress": progress,
+    }
 
 
 def summarise(r: dict[str, torch.Tensor], mask: torch.Tensor) -> dict[str, float]:
     n, wins = int(mask.sum()), int(r["success"][mask].sum())
     lo, hi = wilson_interval(wins, n)
-    return {"n": n, "success": wins / n, "ci95": [lo, hi], "fell": r["fell"][mask].float().mean().item(),
-            "err_xy": r["err_xy"][mask].nanmean().item(), "err_yaw": r["err_yaw"][mask].nanmean().item(),
-            "progress_m": r["progress"][mask].mean().item()}
+    return {
+        "n": n,
+        "success": wins / n,
+        "ci95": [lo, hi],
+        "fell": r["fell"][mask].float().mean().item(),
+        "err_xy": r["err_xy"][mask].nanmean().item(),
+        "err_yaw": r["err_yaw"][mask].nanmean().item(),
+        "progress_m": r["progress"][mask].mean().item(),
+    }
 
 
 def main() -> None:
@@ -89,25 +108,35 @@ def main() -> None:
     names = list(gen.sub_terrains)
     rows, cols = gen.num_rows, gen.num_cols
     ids = torch.arange(env.num_envs, device=env.device)
-    terrain.terrain_levels[:] = ids % rows
-    terrain.terrain_types[:] = (ids // rows) % cols
-    terrain.env_origins[:] = terrain.terrain_origins[terrain.terrain_levels, terrain.terrain_types]
+    spread_over_terrain(env, ids % rows, (ids // rows) % cols)
     level = terrain.terrain_levels.repeat(args.rounds)
     kind = (terrain.terrain_types // (cols // len(names))).repeat(args.rounds)
 
-    results = {"protocol": {**{k: str(v) for k, v in vars(args).items()}, "goal_m": GOAL_M,
-                            "limit_s": LIMIT_S, "speed": SPEED}, "policies": {}}
+    results = {
+        "protocol": {
+            **{k: str(v) for k, v in vars(args).items()},
+            "goal_m": GOAL_M,
+            "limit_s": LIMIT_S,
+            "speed": SPEED,
+        },
+        "policies": {},
+    }
     for spec in args.policy:
         name, path = spec.split("=", 1)
         policy = load_policy(path, env.device)
         with torch.inference_mode():
             parts = [run_round(env, policy, seed=100 + i) for i in range(args.rounds)]
         r = {k: torch.cat([p[k] for p in parts]) for k in parts[0]}
-        out = {"checkpoint": path, "overall": summarise(r, torch.ones_like(level, dtype=torch.bool)),
-               "by_type": {t: summarise(r, kind == i) for i, t in enumerate(names)},
-               "by_level": [summarise(r, level == lv) for lv in range(rows)],
-               "cells": {t: [summarise(r, (kind == i) & (level == lv)) for lv in range(rows)]
-                         for i, t in enumerate(names)}}
+        out = {
+            "checkpoint": path,
+            "overall": summarise(r, torch.ones_like(level, dtype=torch.bool)),
+            "by_type": {t: summarise(r, kind == i) for i, t in enumerate(names)},
+            "by_level": [summarise(r, level == lv) for lv in range(rows)],
+            "cells": {
+                t: [summarise(r, (kind == i) & (level == lv)) for lv in range(rows)]
+                for i, t in enumerate(names)
+            },
+        }
         stairs = torch.tensor(["stairs" in names[k] for k in kind.tolist()], device=level.device)
         for i, t in enumerate(names):
             if "stairs" in t:  # levels 7-9 are steps of 15.5-20 cm: the Phase 2 gate
@@ -121,10 +150,14 @@ def main() -> None:
             cells = "".join(f"{c['success']:6.0%}" for c in out["cells"][t])
             print(f"{t:22s}{cells}  {out['by_type'][t]['success']:6.1%}")
         o, g = out["overall"], out["gate_stairs"]
-        print(f"overall  n={o['n']} success {o['success']:.1%}  fell {o['fell']:.1%}  "
-              f"err_xy {o['err_xy']:.3f} m/s  err_yaw {o['err_yaw']:.3f} rad/s")
-        print(f"GATE stairs 15.5-20 cm  n={g['n']} success {g['success']:.1%} "
-              f"[{g['ci95'][0]:.1%}, {g['ci95'][1]:.1%}]  fell {g['fell']:.1%}")
+        print(
+            f"overall  n={o['n']} success {o['success']:.1%}  fell {o['fell']:.1%}  "
+            f"err_xy {o['err_xy']:.3f} m/s  err_yaw {o['err_yaw']:.3f} rad/s"
+        )
+        print(
+            f"GATE stairs 15.5-20 cm  n={g['n']} success {g['success']:.1%} "
+            f"[{g['ci95'][0]:.1%}, {g['ci95'][1]:.1%}]  fell {g['fell']:.1%}"
+        )
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, indent=1))

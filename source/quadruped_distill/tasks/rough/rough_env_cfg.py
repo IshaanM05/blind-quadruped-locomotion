@@ -48,19 +48,36 @@ ROUGH_TERRAIN_CFG = terrain_gen.TerrainGeneratorCfg(
     use_cache=False,
     sub_terrains={
         "pyramid_stairs": terrain_gen.MeshPyramidStairsTerrainCfg(
-            proportion=0.2, step_height_range=(0.05, 0.20), step_width=0.3, platform_width=2.0, border_width=1.0, holes=False
+            proportion=0.2,
+            step_height_range=(0.05, 0.20),
+            step_width=0.3,
+            platform_width=2.0,
+            border_width=1.0,
+            holes=False,
         ),
         "pyramid_stairs_inv": terrain_gen.MeshInvertedPyramidStairsTerrainCfg(
-            proportion=0.2, step_height_range=(0.05, 0.20), step_width=0.3, platform_width=2.0, border_width=1.0, holes=False
+            proportion=0.2,
+            step_height_range=(0.05, 0.20),
+            step_width=0.3,
+            platform_width=2.0,
+            border_width=1.0,
+            holes=False,
         ),
         "random_rough": terrain_gen.HfRandomUniformTerrainCfg(
             proportion=0.2, noise_range=(0.02, 0.10), noise_step=0.02, border_width=0.25
         ),
         "slope": terrain_gen.HfPyramidSlopedTerrainCfg(
-            proportion=0.2, slope_range=(math.radians(5), math.radians(25)), platform_width=2.0, border_width=0.25
+            proportion=0.2,
+            slope_range=(math.radians(5), math.radians(25)),
+            platform_width=2.0,
+            border_width=0.25,
         ),
         "discrete_obstacles": terrain_gen.HfDiscreteObstaclesTerrainCfg(
-            proportion=0.2, obstacle_width_range=(0.4, 1.0), obstacle_height_range=(0.05, 0.15), num_obstacles=12, platform_width=2.0
+            proportion=0.2,
+            obstacle_width_range=(0.4, 1.0),
+            obstacle_height_range=(0.05, 0.15),
+            num_obstacles=12,
+            platform_width=2.0,
         ),
     },
 )
@@ -75,8 +92,10 @@ class RoughSceneCfg(InteractiveSceneCfg):
         max_init_terrain_level=5,
         collision_group=-1,
         physics_material=sim_utils.RigidBodyMaterialCfg(
-            friction_combine_mode="multiply", restitution_combine_mode="multiply",
-            static_friction=1.0, dynamic_friction=1.0,
+            friction_combine_mode="multiply",
+            restitution_combine_mode="multiply",
+            static_friction=1.0,
+            dynamic_friction=1.0,
         ),
         debug_vis=False,
     )
@@ -89,7 +108,9 @@ class RoughSceneCfg(InteractiveSceneCfg):
         debug_vis=False,
         mesh_prim_paths=["/World/ground"],
     )
-    contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True)
+    contact_forces = ContactSensorCfg(
+        prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True
+    )
     light = AssetBaseCfg(
         prim_path="/World/light",
         spawn=sim_utils.DomeLightCfg(intensity=2000.0, color=(0.75, 0.75, 0.75)),
@@ -115,7 +136,10 @@ class RoughCommandsCfg:
         heading_control_stiffness=0.5,
         debug_vis=False,
         ranges=base_mdp.UniformVelocityCommandCfg.Ranges(
-            lin_vel_x=(-1.0, 1.0), lin_vel_y=(-0.5, 0.5), ang_vel_z=(-1.0, 1.0), heading=(-math.pi, math.pi)
+            lin_vel_x=(-1.0, 1.0),
+            lin_vel_y=(-0.5, 0.5),
+            ang_vel_z=(-1.0, 1.0),
+            heading=(-math.pi, math.pi),
         ),
     )
 
@@ -126,8 +150,12 @@ class ObservationsCfg:
     class PolicyCfg(ObsGroup):
         base_lin_vel = ObsTerm(func=base_mdp.base_lin_vel, noise=Unoise(n_min=-0.1, n_max=0.1))
         base_ang_vel = ObsTerm(func=base_mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
-        projected_gravity = ObsTerm(func=base_mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
-        velocity_commands = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "base_velocity"})
+        projected_gravity = ObsTerm(
+            func=base_mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05)
+        )
+        velocity_commands = ObsTerm(
+            func=base_mdp.generated_commands, params={"command_name": "base_velocity"}
+        )
         joint_pos = ObsTerm(func=base_mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
         joint_vel = ObsTerm(func=base_mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
         last_action = ObsTerm(func=base_mdp.last_action)
@@ -149,11 +177,17 @@ class ObservationsCfg:
         base_lin_vel = ObsTerm(func=base_mdp.base_lin_vel)
         base_ang_vel = ObsTerm(func=base_mdp.base_ang_vel)
         projected_gravity = ObsTerm(func=base_mdp.projected_gravity)
-        velocity_commands = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "base_velocity"})
+        velocity_commands = ObsTerm(
+            func=base_mdp.generated_commands, params={"command_name": "base_velocity"}
+        )
         joint_pos = ObsTerm(func=base_mdp.joint_pos_rel)
         joint_vel = ObsTerm(func=base_mdp.joint_vel_rel)
         last_action = ObsTerm(func=base_mdp.last_action)
-        height_scan = ObsTerm(func=base_mdp.height_scan, params={"sensor_cfg": SceneEntityCfg("height_scanner")}, clip=(-1.0, 1.0))
+        height_scan = ObsTerm(
+            func=base_mdp.height_scan,
+            params={"sensor_cfg": SceneEntityCfg("height_scanner")},
+            clip=(-1.0, 1.0),
+        )
         friction = ObsTerm(func=own_mdp.privileged_friction)
         push_velocity = ObsTerm(func=own_mdp.privileged_push_velocity)
         feet_contact = ObsTerm(
@@ -184,7 +218,11 @@ class EventCfg:
     add_base_mass = EventTerm(
         func=base_mdp.randomize_rigid_body_mass,
         mode="startup",
-        params={"asset_cfg": SceneEntityCfg("robot", body_names="base"), "mass_distribution_params": (-1.0, 3.0), "operation": "add"},
+        params={
+            "asset_cfg": SceneEntityCfg("robot", body_names="base"),
+            "mass_distribution_params": (-1.0, 3.0),
+            "operation": "add",
+        },
     )
     randomize_actuator_gains = EventTerm(
         func=base_mdp.randomize_actuator_gains,
@@ -201,11 +239,20 @@ class EventCfg:
         mode="reset",
         params={
             "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "yaw": (-3.14, 3.14)},
-            "velocity_range": {"x": (0.0, 0.0), "y": (0.0, 0.0), "z": (0.0, 0.0), "roll": (0.0, 0.0), "pitch": (0.0, 0.0), "yaw": (0.0, 0.0)},
+            "velocity_range": {
+                "x": (0.0, 0.0),
+                "y": (0.0, 0.0),
+                "z": (0.0, 0.0),
+                "roll": (0.0, 0.0),
+                "pitch": (0.0, 0.0),
+                "yaw": (0.0, 0.0),
+            },
         },
     )
     reset_robot_joints = EventTerm(
-        func=base_mdp.reset_joints_by_scale, mode="reset", params={"position_range": (0.9, 1.1), "velocity_range": (0.0, 0.0)}
+        func=base_mdp.reset_joints_by_scale,
+        mode="reset",
+        params={"position_range": (0.9, 1.1), "velocity_range": (0.0, 0.0)},
     )
     push_robot = EventTerm(
         func=own_mdp.push_and_record,
@@ -275,8 +322,12 @@ class StudentObsCfg(ObsGroup):
     """What a real Go2 can measure: no height scan and no base velocity, everything noisy (45-D)."""
 
     base_ang_vel = ObsTerm(func=base_mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
-    projected_gravity = ObsTerm(func=base_mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
-    velocity_commands = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "base_velocity"})
+    projected_gravity = ObsTerm(
+        func=base_mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05)
+    )
+    velocity_commands = ObsTerm(
+        func=base_mdp.generated_commands, params={"command_name": "base_velocity"}
+    )
     joint_pos = ObsTerm(func=base_mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
     joint_vel = ObsTerm(func=base_mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
     last_action = ObsTerm(func=base_mdp.last_action)

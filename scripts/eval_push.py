@@ -14,7 +14,9 @@ from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
-parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+parser = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+)
 parser.add_argument("--policy", action="append", required=True, metavar="NAME=CHECKPOINT")
 parser.add_argument("--num-envs", type=int, default=4096)
 parser.add_argument("--seed", type=int, default=2026)
@@ -40,7 +42,10 @@ def run(env, policy) -> list[dict]:
     group = torch.arange(n, device=device) % len(MAGNITUDES)
     speed = torch.tensor(MAGNITUDES, device=device)[group]
     angle = torch.rand(n, device=device) * 2 * torch.pi
-    fell_early, fell = torch.zeros(n, dtype=torch.bool, device=device), torch.zeros(n, dtype=torch.bool, device=device)
+    fell_early, fell = (
+        torch.zeros(n, dtype=torch.bool, device=device),
+        torch.zeros(n, dtype=torch.bool, device=device),
+    )
     settle = round(SETTLE_S / env.step_dt)
     for step in range(settle + round(WATCH_S / env.step_dt)):
         if step == settle:
@@ -58,22 +63,35 @@ def run(env, policy) -> list[dict]:
     for i, magnitude in enumerate(MAGNITUDES):
         valid = (group == i) & ~fell_early
         count, stood = int(valid.sum()), int((valid & ~fell).sum())
-        rows.append({"push": magnitude, "n": count, "survival": stood / count if count else float("nan"), "ci95": wilson_interval(stood, count),
-                     "fell_before_push": int(((group == i) & fell_early).sum())})
+        rows.append(
+            {
+                "push": magnitude,
+                "n": count,
+                "survival": stood / count if count else float("nan"),
+                "ci95": wilson_interval(stood, count),
+                "fell_before_push": int(((group == i) & fell_early).sum()),
+            }
+        )
     return rows
 
 
 def main() -> None:
     env = make_eval_env(args.num_envs, "nominal", args.seed, flat=True, device=args.sim_device)
-    results = {"protocol": {"settle_s": SETTLE_S, "watch_s": WATCH_S, "seed": args.seed}, "policies": {}}
+    results = {
+        "protocol": {"settle_s": SETTLE_S, "watch_s": WATCH_S, "seed": args.seed},
+        "policies": {},
+    }
     print("push (m/s)      " + "".join(f"{m:7.1f}" for m in MAGNITUDES))
     for spec in args.policy:
         name, path = spec.split("=", 1)
         with torch.inference_mode():
             rows = run(env, load_policy(path, env.device))
         results["policies"][name] = {"checkpoint": path, "rows": rows}
-        print(f"{name:16s}" + "".join(f"{r['survival']:7.1%}" for r in rows)
-              + f"   n={rows[0]['n']}/push, fell before push: {sum(r['fell_before_push'] for r in rows)}")
+        print(
+            f"{name:16s}"
+            + "".join(f"{r['survival']:7.1%}" for r in rows)
+            + f"   n={rows[0]['n']}/push, fell before push: {sum(r['fell_before_push'] for r in rows)}"
+        )
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(results, indent=1))

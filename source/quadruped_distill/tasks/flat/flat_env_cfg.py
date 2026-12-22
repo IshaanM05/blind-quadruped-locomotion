@@ -48,7 +48,9 @@ from quadruped_distill.assets import UNITREE_GO2_CFG
 class FlatSceneCfg(InteractiveSceneCfg):
     ground = AssetBaseCfg(prim_path="/World/ground", spawn=sim_utils.GroundPlaneCfg())
     robot: ArticulationCfg = UNITREE_GO2_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-    contact_forces = ContactSensorCfg(prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True)
+    contact_forces = ContactSensorCfg(
+        prim_path="{ENV_REGEX_NS}/Robot/.*", history_length=3, track_air_time=True
+    )
     light = AssetBaseCfg(
         prim_path="/World/light",
         spawn=sim_utils.DomeLightCfg(intensity=2000.0, color=(0.75, 0.75, 0.75)),
@@ -72,7 +74,9 @@ class CommandsCfg:
 
 @configclass
 class ActionsCfg:
-    joint_pos = base_mdp.JointPositionActionCfg(asset_name="robot", joint_names=[".*"], scale=0.25, use_default_offset=True)
+    joint_pos = base_mdp.JointPositionActionCfg(
+        asset_name="robot", joint_names=[".*"], scale=0.25, use_default_offset=True
+    )
 
 
 @configclass
@@ -82,7 +86,9 @@ class ObservationsCfg:
         base_lin_vel = ObsTerm(func=base_mdp.base_lin_vel)
         base_ang_vel = ObsTerm(func=base_mdp.base_ang_vel)
         projected_gravity = ObsTerm(func=base_mdp.projected_gravity)
-        velocity_commands = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "base_velocity"})
+        velocity_commands = ObsTerm(
+            func=base_mdp.generated_commands, params={"command_name": "base_velocity"}
+        )
         joint_pos = ObsTerm(func=base_mdp.joint_pos_rel)
         joint_vel = ObsTerm(func=base_mdp.joint_vel_rel)
         last_action = ObsTerm(func=base_mdp.last_action)
@@ -103,8 +109,14 @@ class EventCfg:
         mode="reset",
         params={
             "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "yaw": (-3.14, 3.14)},
-            "velocity_range": {"x": (0.0, 0.0), "y": (0.0, 0.0), "z": (0.0, 0.0),
-                                "roll": (0.0, 0.0), "pitch": (0.0, 0.0), "yaw": (0.0, 0.0)},
+            "velocity_range": {
+                "x": (0.0, 0.0),
+                "y": (0.0, 0.0),
+                "z": (0.0, 0.0),
+                "roll": (0.0, 0.0),
+                "pitch": (0.0, 0.0),
+                "yaw": (0.0, 0.0),
+            },
         },
     )
     reset_robot_joints = EventTerm(
@@ -118,10 +130,14 @@ class EventCfg:
 class RewardsCfg:
     # stage A -- task
     track_lin_vel_xy_exp = RewTerm(
-        func=own_mdp.track_lin_vel_xy_exp, weight=1.5, params={"command_name": "base_velocity", "std": math.sqrt(0.25)}
+        func=own_mdp.track_lin_vel_xy_exp,
+        weight=1.5,
+        params={"command_name": "base_velocity", "std": math.sqrt(0.25)},
     )
     track_ang_vel_z_exp = RewTerm(
-        func=own_mdp.track_ang_vel_z_exp, weight=0.75, params={"command_name": "base_velocity", "std": math.sqrt(0.25)}
+        func=own_mdp.track_ang_vel_z_exp,
+        weight=0.75,
+        params={"command_name": "base_velocity", "std": math.sqrt(0.25)},
     )
     # stage B -- regularization
     lin_vel_z_l2 = RewTerm(func=own_mdp.lin_vel_z_l2, weight=-2.0)
@@ -134,12 +150,19 @@ class RewardsCfg:
     feet_air_time = RewTerm(
         func=own_mdp.feet_air_time,
         weight=0.25,
-        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_foot"), "command_name": "base_velocity", "threshold": 0.5},
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_foot"),
+            "command_name": "base_velocity",
+            "threshold": 0.5,
+        },
     )
     undesired_contacts = RewTerm(
         func=own_mdp.undesired_contacts,
         weight=-1.0,
-        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_thigh"), "threshold": 1.0},
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_thigh"),
+            "threshold": 1.0,
+        },
     )
 
 
@@ -148,7 +171,10 @@ class TerminationsCfg:
     time_out = DoneTerm(func=base_mdp.time_out, time_out=True)
     base_contact = DoneTerm(
         func=base_mdp.illegal_contact,
-        params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names="base"), "threshold": 1.0},
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names="base"),
+            "threshold": 1.0,
+        },
     )
 
 

@@ -55,7 +55,12 @@ def run_one(label: str, override: str | None, iterations: int, num_envs: int) ->
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--iterations", type=int, default=250, help="shorter than the full 500 — directional comparison")
+    p.add_argument(
+        "--iterations",
+        type=int,
+        default=250,
+        help="shorter than the full 500 — directional comparison",
+    )
     p.add_argument("--num-envs", type=int, default=4096)
     args = p.parse_args()
 
