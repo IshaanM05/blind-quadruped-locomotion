@@ -20,6 +20,7 @@ from isaaclab.managers import CurriculumTermCfg as CurrTerm
 from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import ObservationGroupCfg as ObsGroup
 from isaaclab.managers import ObservationTermCfg as ObsTerm
+from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import ContactSensorCfg, RayCasterCfg, patterns
@@ -268,6 +269,23 @@ class CurriculumCfg:
 
 
 @configclass
+class RoughRewardsCfg(RewardsCfg):
+    """Phase 1's rewards plus one term against crouching.
+
+    Without it every run first learns to shuffle in a deep crouch (trunk 9-22 cm up, feet barely
+    lifted), which earns the speed reward but cannot climb any stairs. Runs escaped that phase at
+    iteration 500-1000 (stock), 1200-1600 (teacher v1) or not by 1500 (teacher v2). Walking
+    policies keep the trunk at 32-38 cm, so 28 cm separates the two without dictating a posture.
+    """
+
+    low_body = RewTerm(
+        func=own_mdp.low_body,
+        weight=-1.0,
+        params={"min_height": 0.28, "sensor_cfg": SceneEntityCfg("height_scanner")},
+    )
+
+
+@configclass
 class RoughGo2EnvCfg(ManagerBasedRLEnvCfg):
     """Full teacher: terrain curriculum + DR + asymmetric critic."""
 
@@ -275,7 +293,7 @@ class RoughGo2EnvCfg(ManagerBasedRLEnvCfg):
     observations: ObservationsCfg = ObservationsCfg()
     actions: ActionsCfg = ActionsCfg()
     commands: RoughCommandsCfg = RoughCommandsCfg()
-    rewards: RewardsCfg = RewardsCfg()
+    rewards: RoughRewardsCfg = RoughRewardsCfg()
     terminations: TerminationsCfg = TerminationsCfg()
     events: EventCfg = EventCfg()
     curriculum: CurriculumCfg = CurriculumCfg()

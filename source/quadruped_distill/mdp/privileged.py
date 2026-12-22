@@ -37,10 +37,13 @@ _ROBOT_ASSET_CFG = SceneEntityCfg("robot")
 
 def terrain_levels(
     env: ManagerBasedRLEnv, env_ids: Sequence[int], asset_cfg: SceneEntityCfg = _ROBOT_ASSET_CFG
-) -> torch.Tensor:
+) -> dict[str, torch.Tensor]:
     """Promote a terrain level if the robot walked past half a terrain tile; demote if it walked
     less than half its commanded-achievable distance. Own reimplementation of `terrain_levels_vel`
     (isaaclab_tasks/.../velocity/mdp/curriculums.py) — same algorithm, written independently.
+
+    Returns the mean level overall and per terrain type. The overall mean alone is misleading:
+    teacher v2 reached 4.07 while it could not climb the lowest stairs at all.
     """
     asset: Articulation = env.scene[asset_cfg.name]
     terrain: TerrainImporter = env.scene.terrain
@@ -54,7 +57,16 @@ def terrain_levels(
     move_down &= ~move_up
 
     terrain.update_env_origins(env_ids, move_up, move_down)
-    return torch.mean(terrain.terrain_levels.float())
+
+    levels, generator = terrain.terrain_levels.float(), terrain.cfg.terrain_generator
+    log = {"mean": levels.mean()}
+    # same column -> type rule as TerrainGenerator._generate_curriculum_terrains
+    share = torch.tensor([t.proportion for t in generator.sub_terrains.values()], device=env.device)
+    edges = torch.cumsum(share / share.sum(), dim=0)
+    kind = torch.bucketize(terrain.terrain_types / generator.num_cols + 0.001, edges)
+    for i, name in enumerate(generator.sub_terrains):
+        log[name] = levels[kind == i].mean()
+    return log
 
 
 # --- DR events that cache what they sampled, for the critic to read back -------------------

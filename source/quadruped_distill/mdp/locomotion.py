@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 import torch
 from isaaclab.assets import RigidObject
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.sensors import ContactSensor
+from isaaclab.sensors import ContactSensor, RayCaster
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -152,3 +152,22 @@ def undesired_contacts(
         torch.max(torch.norm(net_forces[:, :, sensor_cfg.body_ids], dim=-1), dim=1)[0] > threshold
     )
     return torch.sum(is_contact.float(), dim=1)
+
+
+def low_body(
+    env: ManagerBasedRLEnv,
+    min_height: float,
+    sensor_cfg: SceneEntityCfg,
+    asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),  # noqa: B008
+) -> torch.Tensor:
+    """How far the trunk is below ``min_height`` above the ground under it, from 0 to 1.
+
+    One-sided: any height above the minimum is free, so the policy still picks its own posture.
+    "Ground" is the mean of the height scan around the robot, which makes it work on stairs.
+    """
+    asset: RigidObject = env.scene[asset_cfg.name]
+    scanner: RayCaster = env.scene.sensors[sensor_cfg.name]
+    ground = scanner.data.ray_hits_w[..., 2]
+    ground = torch.where(torch.isfinite(ground), ground, torch.nan).nanmean(dim=1)
+    height = asset.data.root_pos_w[:, 2] - ground
+    return ((min_height - height) / min_height).clamp(0.0, 1.0).nan_to_num(0.0)
