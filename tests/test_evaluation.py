@@ -1,11 +1,9 @@
 import math
 
 import torch
-import torch.nn as nn
 from quadruped_distill.evaluation import (
     MaskedMean,
     curriculum_ceiling,
-    load_mlp_actor,
     wilson_interval,
 )
 
@@ -31,12 +29,3 @@ def test_curriculum_ceiling_catches_the_phase2_command_bug():
     fixed = curriculum_ceiling(0.5, (10.0, 10.0), heading_command=True, standing_fraction=0.1)
     assert buggy["mean_level"] < 3.5
     assert fixed["mean_level"] > 5.0
-
-
-def test_load_mlp_actor_reproduces_the_network(tmp_path):
-    net = nn.Sequential(nn.Linear(5, 8), nn.ELU(), nn.Linear(8, 2))
-    state = {f"actor.{k}": v for k, v in net.state_dict().items()} | {"critic.0.weight": torch.zeros(1, 9)}
-    path = tmp_path / "model.pt"
-    torch.save({"model_state_dict": state}, path)
-    x = torch.randn(4, 5)
-    assert torch.allclose(load_mlp_actor(str(path))(x), net(x))

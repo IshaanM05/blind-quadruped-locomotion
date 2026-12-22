@@ -13,29 +13,8 @@ Two mistakes this module exists to prevent (both were made, then corrected, in P
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
 
 import torch
-import torch.nn as nn
-
-
-def load_mlp_actor(checkpoint: str, device: str = "cpu") -> Callable[[torch.Tensor], torch.Tensor]:
-    """Rebuild an rsl_rl MLP actor (ELU) from its weights alone.
-
-    Skipping ``OnPolicyRunner`` means policies with different critics (symmetric, asymmetric,
-    Isaac Lab's stock one) can all be run in the same environment.
-    """
-    state = torch.load(checkpoint, map_location="cpu", weights_only=False)["model_state_dict"]
-    idx = sorted(int(k.split(".")[1]) for k in state if k.startswith("actor.") and k.endswith(".weight"))
-    if not idx:
-        raise ValueError(f"no 'actor.N.weight' entries in {checkpoint}")
-    layers: list[nn.Module] = []
-    for i in idx:
-        weight, bias = state[f"actor.{i}.weight"], state[f"actor.{i}.bias"]
-        linear = nn.Linear(weight.shape[1], weight.shape[0])
-        linear.weight.data, linear.bias.data = weight.clone(), bias.clone()
-        layers += [linear, nn.ELU()]
-    return nn.Sequential(*layers[:-1]).to(device).eval()
 
 
 class MaskedMean:

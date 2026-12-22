@@ -29,23 +29,24 @@ import quadruped_distill.tasks  # noqa: E402,F401  (registers QuadrupedDistill-*
 import torch  # noqa: E402
 from isaaclab.utils.assets import retrieve_file_path  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
-from quadruped_distill.evaluation import MaskedMean, load_mlp_actor  # noqa: E402
+from quadruped_distill.algorithms.distill import load_policy  # noqa: E402
+from quadruped_distill.evaluation import MaskedMean  # noqa: E402
 
 
 def main() -> None:
     env_cfg = parse_env_cfg(args_cli.task, device="cuda", num_envs=args_cli.num_envs)
     env = gym.make(args_cli.task, cfg=env_cfg).unwrapped
-    policy = load_mlp_actor(retrieve_file_path(args_cli.checkpoint), env.device)
+    policy = load_policy(retrieve_file_path(args_cli.checkpoint), env.device)
     robot, term = env.scene["robot"], env.command_manager.get_term("base_velocity")
 
     with torch.inference_mode():
-        obs = env.reset()[0]["policy"]
+        obs = env.reset()[0]
         alive = torch.ones(env.num_envs, dtype=torch.bool, device=env.device)
         err_xy, err_yaw = MaskedMean(env.num_envs, env.device), MaskedMean(env.num_envs, env.device)
         for _ in range(int(env.max_episode_length) - 1):
             command = term.vel_command_b.clone()
-            obs_dict, _, terminated, _, _ = env.step(policy(obs))
-            obs = obs_dict["policy"]
+            obs, _, terminated, _, _ = env.step(policy(obs))
+            policy.reset(terminated)
             alive &= ~terminated
             err_xy.update((command[:, :2] - robot.data.root_lin_vel_b[:, :2]).norm(dim=1), alive)
             err_yaw.update((command[:, 2] - robot.data.root_ang_vel_b[:, 2]).abs(), alive)

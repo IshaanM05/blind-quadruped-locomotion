@@ -1,0 +1,80 @@
+import torch
+from quadruped_distill.algorithms.distill import Student, Window, load_policy, teacher_share, update
+
+
+def _rollout(student, obs, starts):
+    """Reference: step one env at a time, creating fresh memory whenever an episode starts."""
+    out = torch.zeros(obs.shape[0], obs.shape[1], 12)
+    for n in range(obs.shape[1]):
+        state = student.initial_state(1)
+        for t in range(obs.shape[0]):
+            if starts[t, n]:
+                state = student.initial_state(1)
+            out[t, n], state = student.step(obs[t, n : n + 1], state)
+    return out
+
+
+def test_unroll_resets_memory_exactly_at_episode_starts():
+    torch.manual_seed(0)
+    student, obs = Student(45, 12), torch.randn(9, 4, 45)
+    starts = torch.rand(9, 4) < 0.3
+    with torch.no_grad():
+        actions, _ = student.unroll(obs, starts, student.initial_state(4))
+        assert torch.allclose(actions, _rollout(student, obs, starts), atol=1e-5)
+
+
+def test_no_information_or_gradient_crosses_a_reset():
+    student, obs = Student(45, 12), torch.randn(6, 1, 45, requires_grad=True)
+    starts = torch.zeros(6, 1, dtype=torch.bool)
+    starts[3] = True
+    student.unroll(obs, starts, student.initial_state(1))[0][5].sum().backward()
+    per_step = obs.grad.abs().sum(dim=(1, 2))
+    assert (per_step[:3] == 0).all() and (per_step[3:] > 0).all()
+
+
+def test_split_windows_match_one_long_window():
+    """The rollout carries memory between windows; splitting must not change the actions."""
+    student, obs = Student(45, 12), torch.randn(10, 3, 45)
+    starts = torch.zeros(10, 3, dtype=torch.bool)
+    with torch.no_grad():
+        full, _ = student.unroll(obs, starts, student.initial_state(3))
+        a, state = student.unroll(obs[:4], starts[:4], student.initial_state(3))
+        b, _ = student.unroll(obs[4:], starts[4:], state)
+    assert torch.allclose(full, torch.cat([a, b]), atol=1e-5)
+
+
+def test_only_the_student_with_memory_can_solve_a_memory_task():
+    """Label = the first observation of the episode, which later steps no longer show."""
+    final = {}
+    for hidden in (32, 0):
+        torch.manual_seed(0)
+        student = Student(4, 2, hidden=hidden, mlp=(32,))
+        optimizer = torch.optim.Adam(student.parameters(), lr=3e-3)
+        for _ in range(250):
+            window = Window(6, 64, 4, 2, "cpu")
+            cue = torch.randn(64, 2)
+            window.obs[0, :, :2] = cue
+            window.start[0] = True
+            window.label[:] = cue
+            final[hidden] = update(student, optimizer, window, student.initial_state(64), epochs=1, minibatches=1)
+    assert final[32] < 0.15 and final[0] > 0.6
+
+
+def test_teacher_share_schedule():
+    assert teacher_share(10**6, 100, "bc") == 1.0
+    assert [teacher_share(i, 100, "dagger") for i in (0, 50, 100, 500)] == [1.0, 0.5, 0.0, 0.0]
+
+
+def test_checkpoint_roundtrip_selects_the_right_observations(tmp_path):
+    for obs_dim, hidden, group in ((45, 256, "student"), (45, 0, "student"), (235, 0, "policy")):
+        net = Student(obs_dim, 12, hidden)
+        path = tmp_path / f"{obs_dim}_{hidden}.pt"
+        torch.save({"model_state_dict": net.state_dict() | {"critic.0.weight": torch.zeros(1), "std": torch.ones(12)}}, path)
+        policy, obs = load_policy(str(path)), {group: torch.randn(3, obs_dim)}
+        assert policy.group == group
+        with torch.no_grad():
+            first = policy(obs)
+            assert torch.allclose(first, net.step(obs[group], net.initial_state(3))[0])
+            policy(obs)
+            policy.reset(torch.tensor([True, True, True]))
+            assert torch.allclose(policy(obs), first)

@@ -268,3 +268,51 @@ class RoughGo2SymmetricCriticEnvCfg(RoughGo2EnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.observations.critic = None
+
+
+@configclass
+class StudentObsCfg(ObsGroup):
+    """What a real Go2 can measure: no height scan and no base velocity, everything noisy (45-D)."""
+
+    base_ang_vel = ObsTerm(func=base_mdp.base_ang_vel, noise=Unoise(n_min=-0.2, n_max=0.2))
+    projected_gravity = ObsTerm(func=base_mdp.projected_gravity, noise=Unoise(n_min=-0.05, n_max=0.05))
+    velocity_commands = ObsTerm(func=base_mdp.generated_commands, params={"command_name": "base_velocity"})
+    joint_pos = ObsTerm(func=base_mdp.joint_pos_rel, noise=Unoise(n_min=-0.01, n_max=0.01))
+    joint_vel = ObsTerm(func=base_mdp.joint_vel_rel, noise=Unoise(n_min=-1.5, n_max=1.5))
+    last_action = ObsTerm(func=base_mdp.last_action)
+
+    def __post_init__(self):
+        self.enable_corruption = True
+        self.concatenate_terms = True
+
+
+@configclass
+class DistillObservationsCfg(ObservationsCfg):
+    student: StudentObsCfg = StudentObsCfg()
+
+
+@configclass
+class RoughGo2DistillEnvCfg(RoughGo2EnvCfg):
+    """Phase 3: teacher ("policy") and student observations side by side.
+
+    Robots are spread evenly over all 10 levels and stay there. With a moving curriculum, DAgger
+    (student drives) and behaviour cloning (teacher drives) would train on different terrain and
+    could not be compared.
+    """
+
+    observations: DistillObservationsCfg = DistillObservationsCfg()
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.curriculum.terrain_levels = None
+        self.scene.terrain.max_init_terrain_level = None  # None = all levels
+        self.observations.policy.enable_corruption = False  # labels without sensor noise
+
+
+@configclass
+class RoughGo2BlindEnvCfg(RoughGo2EnvCfg):
+    """Baseline: PPO on the student's sensors, no teacher. Same curriculum, rewards and critic."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        self.observations.policy = StudentObsCfg()
