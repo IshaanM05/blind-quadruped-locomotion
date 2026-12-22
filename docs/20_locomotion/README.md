@@ -31,6 +31,10 @@ games the reward.
 - **B (regularization, negative):** `lin_vel_z_l2`, `ang_vel_xy_l2`, `joint_torques_l2`, `joint_acc_l2`, `action_rate_l2`, `flat_orientation_l2`.
 - **C (gait shaping):** `feet_air_time` (the trot-maker), `undesired_contacts`, optional `feet_slide`.
 
+> **Correction, 2026-12-23:** the "eval" errors here and in the ablation below averaged a running
+> per-episode sum, so they are not mean errors in m/s. Comparisons between rows of the same column
+> still hold, but each is one seed and 32 episodes, so treat differences of ~0.01 as noise.
+
 ### Results so far (4096 envs, 500 iterations each; `notes/experiment_log.md` has the full rows)
 
 | Stage | Mean reward | Tracking error xy (m/s) | Tracking error yaw (rad/s) | Gait |

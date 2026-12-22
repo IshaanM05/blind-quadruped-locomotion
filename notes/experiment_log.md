@@ -6,6 +6,13 @@ One line per run. The empirical companion to `docs/`. Columns:
 Discipline (docs §10.2): one experiment = one config = one logged commit hash. Headline
 results run with >=3 seeds (report mean +- std); single-seed RL numbers are noise.
 
+> **Correction, 2026-12-23.** The "eval" tracking errors logged below for Stage C (0.054 / 0.051), the
+> reward ablations and the first rough teacher (0.123 / 0.139) are **not mean velocity errors**.
+> `play_policy.py` averaged Isaac Lab's `error_vel_xy`, which is a running sum inside each episode
+> (scaled so that a full 20 s episode logs twice the mean error). The training-log and "eval" numbers
+> were also on different scales, so the explanation given for the gap ("no exploration noise") was
+> wrong. Rows are kept as logged; corrected numbers are added as new rows.
+
 | Date | Phase | Hypothesis / change | Config | Metric | Conclusion | Commit |
 |---|---|---|---|---|---|---|
 | 2026-06-27 | 0 | Repo + docs scaffold; verified GAE against hand-computed trajectories | — | tests pass | foundation laid | _init_ |
@@ -39,6 +46,9 @@ results run with >=3 seeds (report mean +- std); single-seed RL numbers are nois
 | no `ang_vel_xy_l2` | 0.0742 | 0.0674 | ~unchanged/slightly better — wobble guard; may need a longer horizon to show its value |
 | zero `entropy_coef` | 0.0885 | 0.0644 | mild degradation (xy +5%) — see Q6 discussion below |
 | 2026-09-20 | 2 | Baseline reference: stock `Isaac-Velocity-Rough-Unitree-Go2-v0` + rsl_rl | 4096 envs, `UnitreeGo2RoughPPORunnerCfg` default (1500 iters) | mean reward 22.77; tracking error xy 0.375 m/s, yaw 0.416 rad/s; mean terrain level 5.69/10 | reference number our rebuilt rough teacher is compared against. Run took ~2h18m wall-clock (4096 envs, terrain+raycaster overhead) — much longer than Phase 1's flat runs, budget accordingly for the full teacher + ablation runs | _n/a, framework baseline_ |
-| 2026-09-22 | 2 | **Full teacher — GATE**: `QuadrupedDistill-Rough-Go2-v0` (terrain curriculum + DR + asymmetric critic) | 4096 envs, 1900/2000 iters (stopped manually — reward plateaued 22-24 over the last ~300 iters, well past the 1500-iter stock reference already) | training-time: mean reward ~23, tracking error xy 0.28-0.33 m/s; `play_policy.py` eval (32 envs, 20 episodes, deterministic): xy **0.123 m/s**, yaw **0.139 rad/s** | **PASS** — well under the guide's <0.2 m/s target on both axes, beats the stock baseline (0.375/0.416) by a wide margin. One real hang hit mid-run (~iter 539, likely a laptop suspend/resume CUDA-context issue, not a code bug) — resumed cleanly from checkpoint. Checkpoint: `logs/rsl_rl/quadruped_distill_rough_go2/2026-09-22_10-54-27/model_1900.pt` | _pending_ |
+| 2026-09-22 | 2 | **Full teacher — GATE**: `QuadrupedDistill-Rough-Go2-v0` (terrain curriculum + DR + asymmetric critic) | 4096 envs, 1900/2000 iters (stopped manually — reward plateaued 22-24 over the last ~300 iters, well past the 1500-iter stock reference already) | training-time: mean reward ~23, tracking error xy 0.28-0.33 m/s; `play_policy.py` eval (32 envs, 20 episodes, deterministic): xy **0.123 m/s**, yaw **0.139 rad/s** | ~~PASS~~ **RETRACTED 2026-12-23**: the guide's gate is climbing 15-20 cm stairs, which was never tested, and the comparison with stock put two different metrics side by side. See the 2026-12-23 rows. Original text: well under the guide's <0.2 m/s target on both axes, beats the stock baseline (0.375/0.416) by a wide margin. One real hang hit mid-run (~iter 539, cause unknown: a laptop suspend was guessed, never checked) — resumed cleanly from checkpoint. Checkpoint: `logs/rsl_rl/quadruped_distill_rough_go2/2026-09-22_10-54-27/model_1900.pt` | _pending_ |
+
+| 2026-12-23 | 2 | **Re-test of the first rough teacher**, first run of `scripts/eval_terrain.py`: same unseen terrain, commands and physics for both policies | 2000 episodes each, 5 terrain types x 10 levels, nominal physics; `results/terrain_eval_v1_nominal.json` | teacher v1: 89.2% success, 0.152 m/s error. Stock: 83.5%, 0.197 m/s. **Going up 15.5-20 cm stairs: v1 6.7%, stock 0.8%** (n=120 each) | **GATE FAIL.** Down-stairs, slopes and obstacles are fine; going up stairs the robots stop at the step rather than fall. One training seed per policy | see git |
+| 2026-12-23 | 2 | Why did v1's curriculum stall at level 2.2? Put a *perfect* tracker through the same promote/demote rule (`evaluation.curriculum_ceiling`) | our commands (random yaw rate, resampled every 5-10 s) vs stock's (heading, held 10 s) | perfect tracker settles at 2.9 with ours, 5.9 with stock's | **Config bug.** Phase 1's commands make even a flawless robot walk in circles, so it is never far enough from the centre to be promoted. Fixed in `RoughCommandsCfg`; teacher v2 changes only this | see git |
 
 <!-- Append new rows below. Keep newest at the bottom. -->
