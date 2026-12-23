@@ -44,35 +44,79 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, flo
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
-def ridge_probe(
-    x: torch.Tensor, y: torch.Tensor, test: torch.Tensor, penalties=(1e-4, 1e-3, 1e-2, 1e-1, 1.0)
+def ridge_predict(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    fold: torch.Tensor,
+    penalties: tuple[float, ...] = (1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0),
 ) -> torch.Tensor:
-    """How well a linear readout of ``x`` (n, features) predicts ``y`` (n, targets): R2 per target.
+    """Predict ``y`` (n, targets) from ``x`` (n, features) with a linear readout, by cross-validation.
 
-    Fitted on rows where ``test`` is false and scored on rows where it is true. 1 = perfect, 0 = no
-    better than the average, negative = worse. The penalty is chosen on a fifth of the fitting rows,
-    so the test rows play no part in it.
+    Every row is predicted by a readout fitted without that row's ``fold`` (0 .. k-1, k >= 3). The
+    penalty is chosen per target on the next fold, so the predicted fold plays no part in it. Rows
+    that are not independent, such as robots on the same patch of ground, must share a fold.
     """
     x, y = x.double(), y.double()
-    fit = ~test
-    mean, std = x[fit].mean(0), x[fit].std(0).clamp(min=1e-6)
-    x = torch.cat([(x - mean) / std, torch.ones_like(x[:, :1])], dim=1)
+    ones = torch.ones_like(x[:, :1])
+    out, folds = torch.empty_like(y), int(fold.max()) + 1
 
-    def solve(rows: torch.Tensor, penalty: float) -> torch.Tensor:
-        a = x[rows]
+    def fit(rows: torch.Tensor, penalty: float) -> tuple[torch.Tensor, torch.Tensor]:
+        """Standardised design matrix for all rows, and weights fitted on ``rows``."""
+        mean, std = x[rows].mean(0), x[rows].std(0).clamp(min=1e-6)
+        design = torch.cat([(x - mean) / std, ones], dim=1)
+        a = design[rows]
         eye = torch.eye(a.shape[1], dtype=a.dtype, device=a.device)
         eye[-1, -1] = 0.0  # never shrink the intercept
-        return torch.linalg.solve(a.T @ a + penalty * len(a) * eye, a.T @ y[rows])
+        return design, torch.linalg.solve(a.T @ a + penalty * len(a) * eye, a.T @ y[rows])
 
-    def r2(rows: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
-        residual = (y[rows] - x[rows] @ weights).square().sum(0)
-        spread = (y[rows] - y[rows].mean(0)).square().sum(0)
-        return 1 - residual / spread.clamp(min=1e-12)
+    for k in range(folds):
+        test, choose = fold == k, fold == (k + 1) % folds
+        errors = []
+        for penalty in penalties:
+            design, weights = fit(~test & ~choose, penalty)
+            errors.append((y[choose] - design[choose] @ weights).square().sum(0))
+        best = torch.stack(errors).argmin(0)
+        for i, penalty in enumerate(penalties):
+            targets = best == i
+            if targets.any():
+                design, weights = fit(~test, penalty)
+                out[:, targets] = torch.where(
+                    test[:, None], design @ weights[:, targets], out[:, targets]
+                )
+    return out
 
-    rows = fit.nonzero().squeeze(1)
-    cut = len(rows) - len(rows) // 5  # rows come in time order, so this holds out the latest ones
-    best = max(penalties, key=lambda p: r2(rows[cut:], solve(rows[:cut], p)).mean().item())
-    return r2(test.nonzero().squeeze(1), solve(rows, best)).float()
+
+def r_squared(y: torch.Tensor, predicted: torch.Tensor) -> torch.Tensor:
+    """Share of each target's variance explained: 1 = perfect, 0 = no better than the average."""
+    y = y.double()
+    spread = (y - y.mean(0)).square().sum(0).clamp(min=1e-12)
+    return 1 - (y - predicted).square().sum(0) / spread
+
+
+def bootstrap_r2(
+    y: torch.Tensor,
+    predicted: dict[str, torch.Tensor],
+    cluster: torch.Tensor,
+    draws: int = 2000,
+    seed: int = 0,
+) -> dict[str, torch.Tensor]:
+    """R2 pooled over all targets, recomputed on ``draws`` random resamples of whole clusters.
+
+    Robots on the same patch of ground are not independent, so patches are resampled, not rows. Every
+    readout gets the same resamples: subtract two entries for the uncertainty of their difference.
+    """
+    y = y.double()
+    n = int(cluster.max()) + 1
+
+    def per_cluster(squares: torch.Tensor) -> torch.Tensor:
+        return torch.zeros(n, dtype=y.dtype, device=y.device).index_add_(0, cluster, squares.sum(1))
+
+    generator = torch.Generator().manual_seed(seed)
+    picks = torch.randint(n, (draws, n), generator=generator).to(y.device)
+    spread = per_cluster((y - y.mean(0)).square())[picks].sum(1)
+    return {
+        k: 1 - per_cluster((y - p).square())[picks].sum(1) / spread for k, p in predicted.items()
+    }
 
 
 def curriculum_ceiling(

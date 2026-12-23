@@ -10,14 +10,16 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 - **Phase 2, rough-terrain teacher: done.** On terrain never used to pick the checkpoint, teacher v3 (3000 iterations) climbs
   15.5-20 cm stairs 88.8% of the time and succeeds in 98.2% of all trials (stock: 0.8% and 83.6%). Report: `docs/30_teacher/README.md`.
   - Open question: removing the critic's extra information gave a *better* run. A second seed of both versions is queued.
-- **Phase 3, distillation: training since 19:05 on 2026-12-23.** Nine runs back to back: `dagger_gru`, `bc_gru`, `dagger_mlp`,
-  `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, then the two second seeds. Each is tested as it finishes. Progress:
-  `logs/console/phase3_queue.log`. Restarting `study/prep/paused_queue/phase3.sh` (local) skips finished runs. Design:
-  `docs/40_distillation/README.md`.
+- **Phase 3, distillation: training since 19:05 on 2026-12-23.** The first blind student (`dagger_gru`) climbs 15.5-20 cm stairs
+  82.9% of the time against the teacher's 92.9% on the same terrain, but survives a 3 m/s push only 41.6% of the time against
+  87.3%. Still to come: `bc_gru`, `dagger_mlp`, `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, one fresh-terrain test of all
+  students (quote those numbers), then the two second seeds. Progress: `logs/console/phase3_queue.log`. Restarting
+  `study/prep/paused_queue/phase3.sh` (local) skips finished runs. Design: `docs/40_distillation/README.md`.
 
 ## Next steps, in order
 
-1. As runs finish, fill the comparison table and the memory-probe result into `docs/40_distillation/README.md`.
+1. As runs finish, fill the comparison table and the memory-probe result into `docs/40_distillation/README.md`, and redraw
+   its figures with `scripts/plot_students.py`.
 2. Settle the critic ablation in `docs/30_teacher/README.md` with the second seeds.
 3. MuJoCo sim-to-sim with the best student.
 

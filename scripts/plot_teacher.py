@@ -56,9 +56,9 @@ def policies(name: str) -> dict:
     return json.loads((RESULTS / f"{name}.json").read_text())["policies"]
 
 
-def save(fig, name: str) -> None:
-    fig.savefig(OUT / name, dpi=160, bbox_inches="tight", facecolor="white")
-    print(f"wrote {OUT / name}")
+def save(fig, name: str, folder: Path = OUT) -> None:
+    fig.savefig(folder / name, dpi=160, bbox_inches="tight", facecolor="white")
+    print(f"wrote {folder / name}")
 
 
 def export_curves() -> None:

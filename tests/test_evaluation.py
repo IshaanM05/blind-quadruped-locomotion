@@ -3,8 +3,10 @@ import math
 import torch
 from quadruped_distill.evaluation import (
     MaskedMean,
+    bootstrap_r2,
     curriculum_ceiling,
-    ridge_probe,
+    r_squared,
+    ridge_predict,
     wilson_interval,
 )
 
@@ -32,11 +34,31 @@ def test_curriculum_ceiling_catches_the_phase2_command_bug():
     assert fixed["mean_level"] > 5.0
 
 
-def test_ridge_probe_finds_a_linear_signal_and_reports_none_where_there_is_none():
+def test_readout_finds_a_linear_signal_and_reports_none_where_there_is_none():
     torch.manual_seed(0)
     x = torch.randn(4000, 20)
     signal = x[:, :2] @ torch.tensor([[1.0], [2.0]]) + 0.5 * torch.randn(4000, 1) + 7.0
     y = torch.cat([signal, torch.randn(4000, 1)], dim=1)
-    r2 = ridge_probe(x, y, torch.arange(4000) % 4 == 3)
+    r2 = r_squared(y, ridge_predict(x, y, torch.arange(4000) % 4))
     assert abs(r2[0] - 5 / 5.25) < 0.02  # variance explained: (1 + 4) / (1 + 4 + 0.25)
     assert abs(r2[1]) < 0.05
+
+
+def test_readout_cannot_use_what_only_its_own_fold_shows():
+    """Each fold has its own private feature. Seeing the test fold would make the score perfect."""
+    torch.manual_seed(0)
+    fold = torch.arange(4000) % 4
+    y = torch.randn(4000, 1)
+    x = torch.nn.functional.one_hot(fold, 4) * y
+    assert r_squared(y, ridge_predict(x, y, fold)) < 0.05
+
+
+def test_bootstrap_resamples_patches_not_rows():
+    """100 copies of the same 20 rows carry no more information than the 20 rows."""
+    torch.manual_seed(0)
+    y, noise = torch.randn(20, 1), 0.5 * torch.randn(20, 1)
+    once = bootstrap_r2(y, {"a": y + noise}, torch.arange(20))["a"]
+    copies = torch.arange(20).repeat(100)
+    many = bootstrap_r2(y[copies], {"a": (y + noise)[copies]}, copies)["a"]
+    assert torch.allclose(once, many)
+    assert once.std() > 0.02
