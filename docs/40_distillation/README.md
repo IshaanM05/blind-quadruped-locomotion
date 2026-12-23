@@ -1,15 +1,16 @@
 # Distillation: from a teacher that sees to a student that remembers (Phase 3)
 
-> **Status, 2026-12-23: two of seven students trained and tested; the rest are running.** Numbers are provisional
-> until all of them have been tested on fresh terrain.
+> **Status, 2026-12-23: three of seven students trained and tested; the rest are running.** Numbers are
+> provisional until all of them have been tested on fresh terrain.
 > Code: `algorithms/distill/`, `scripts/train_distill.py`, `scripts/probe_memory.py`, `scripts/plot_students.py`.
 
 ## The problem
 
 The teacher reads a height map of the ground around it and its own exact speed. A real Go2 has neither. The student
 gets only what the robot can measure: turning rate, tilt, the command, joint angles and speeds, and its last action
-(45 numbers, with sensor noise). One such reading cannot tell a stair from flat ground. A few seconds of them might,
-because by then the feet have touched the steps. So the student needs memory, and its memory has to stand in for the map.
+(45 numbers, with sensor noise). The usual argument is that one such reading cannot tell a stair from flat ground,
+while a few seconds of them can, because by then the feet have touched the steps. So the student should need memory, and
+its memory should stand in for the map. The results below test both halves of that argument.
 
 ## The students
 
@@ -44,34 +45,40 @@ read against the teacher directly.
 
 ## Results so far
 
-Two students with the same memory and the same training time (1000 iterations, about 1h20m), on the usual test terrain:
+Three students with the same training time (1000 iterations, about 1h20m), on the usual test terrain:
 
-| | Teacher | Student drives (`dagger_gru`) | Teacher drives (`bc_gru`) |
-|---|---|---|---|
-| Up stairs, 15.5–20 cm (n = 240) | 92.9% (89.0–95.5) | 82.9% (77.6–87.1) | 0.4% (0.1–2.3) |
-| Up stairs, 18.5–20 cm (n = 80) | 85% | 68% | 0% |
-| Down stairs, 15.5–20 cm (n = 240) | 96.7% | 97.1% | 52.9% |
-| All terrain (n = 4000) | 98.6% | 97.8% | 23.8% |
-| Falls, all terrain | 0.3% | 0.4% | 74.1% |
-| Speed error, all terrain | 0.116 m/s | 0.128 m/s | 0.553 m/s |
-| Still standing after a 2 m/s push (n = 512) | 99.6% | 90.2% | 12.7% |
-| Still standing after a 3 m/s push (n = 512) | 87.3% | 41.6% | 6.4% |
+| | Teacher | With memory (`dagger_gru`) | Without memory (`dagger_mlp`) | Memory, but only watched (`bc_gru`) |
+|---|---|---|---|---|
+| Up stairs, 15.5–20 cm (n = 240) | 92.9% (89.0–95.5) | 82.9% (77.6–87.1) | 80.0% (74.5–84.6) | 0.4% (0.1–2.3) |
+| Up stairs, 18.5–20 cm (n = 80) | 85% | 68% | 68% | 0% |
+| Down stairs, 15.5–20 cm (n = 240) | 96.7% | 97.1% (94.1–98.6) | 94.2% (90.4–96.5) | 52.9% |
+| All terrain (n = 4000) | 98.6% | 97.8% (97.2–98.2) | 97.5% (96.9–97.9) | 23.8% |
+| Falls, all terrain | 0.3% | 0.4% | 0.6% | 74.1% |
+| Speed error, all terrain | 0.116 m/s | 0.128 m/s | 0.155 m/s | 0.553 m/s |
+| Still standing after a 2 m/s push (n = 512) | 99.6% | 90.2% (87.4–92.5) | 80.9% (77.2–84.0) | 12.7% |
+| Still standing after a 3 m/s push (n = 512) | 87.3% | 41.6% (37.4–45.9) | 31.4% (27.6–35.6) | 6.4% |
 
-Brackets are 95% intervals. The teacher's checkpoint was chosen on this terrain, which flatters it: on fresh terrain it
+Brackets are 95% intervals over robots; they do not cover the luck of a training run. The teacher's checkpoint was chosen on this terrain, which flatters it: on fresh terrain it
 climbed 88.8%. The students have not been tested there yet.
 
 ![Success on up stairs by step height](students_stairs.png)
 ![Share of robots still standing after a push](students_pushes.png)
 
-- **The student climbs almost everything the teacher climbs, without seeing it.** It falls behind only on the tallest
-  steps, above about 16 cm.
-- **It is much easier to knock over.** Up to the hardest push seen in training (1.41 m/s) the two are level; beyond it
-  the student falls away. The teacher is told its exact speed at the moment of the push and the student has to work it
-  out. That is a guess at the cause; it has not been tested.
+- **Both students that drove climb almost everything the teacher climbs, without seeing it.** They fall behind only on
+  the tallest steps, above about 16 cm.
+- **Climbing hardly needs memory.** This was not the expected result. On stairs, up or down, and over all terrain the
+  two are too close to tell apart. One reading may say more than the usual argument assumes: it holds the
+  last action and the joint angles, and a leg that did not get where it was sent has probably hit something. That
+  explanation has not been tested.
+- **Memory helps with speed and with pushes.** Without it the speed error grows from 0.128 to 0.155 m/s, and fewer robots
+  survive a hard push: about 10 points fewer at 2, 2.5 and 3 m/s. This fits what the memory turns out to hold (next
+  section): the robot's speed.
+- **The students are much easier to knock over than the teacher.** Up to about the hardest push seen in
+  training (1.41 m/s) they are nearly level; beyond it the students fall away. The teacher is told its exact speed at
+  the moment of the push and a student has to work it out. That is a guess at the cause; it has not been tested.
 - **Who drives during training decides everything.** The student that only watched copied the teacher more closely in
   training (error 0.02 against 0.09) and is useless on its own: it falls within 5 s on flat ground without a push. Its
   first small mistakes lead to situations the teacher never got into, where it was never told what to do.
-- **Whether memory is what makes this work is still open.** That needs the student without memory, which is training.
 
 ## What does the memory know?
 
@@ -111,7 +118,8 @@ than the average).
 - It holds a little about steps, but hardly more than the last half second of readings already gives away. On obstacles,
   the fair test for a map, it holds slightly less than those readings do.
 - So the student climbs 83% of tall stairs without a map that this readout can find. That does not prove there is none:
-  a map could be stored in a form a linear readout misses. The same test with a small neural network is queued.
+  a map could be stored in a form a linear readout misses. The same test with a small neural network is queued. The
+  student without memory points the same way: it cannot store a map at all, and climbs about as well.
 
 **Closest work found so far.** SleepWalking (arXiv 2608.30883) trains a blind policy's memory to reconstruct
 the terrain, and REAL (arXiv 2603.17653) distils into a Mamba student that also uses vision. Neither a state-space

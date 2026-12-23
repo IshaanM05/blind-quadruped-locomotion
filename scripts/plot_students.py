@@ -64,6 +64,13 @@ def lines(ax, kind: str, series) -> None:
             ax.plot(x, y, color=color, label=label, marker="o", markersize=5, mec="white")
 
 
+def heading(ax, title: str) -> None:
+    """Legend above the plot in two columns, title above the legend."""
+    rows = (len(ax.get_legend_handles_labels()[0]) + 1) // 2
+    ax.legend(ncols=2, fontsize=9, loc="lower left", bbox_to_anchor=(-0.01, 1.0))
+    ax.set_title(title, loc="left", fontsize=12, pad=16 + 15 * rows)
+
+
 def stairs() -> None:
     fig, ax = plt.subplots(figsize=(7.2, 4))
     ax.axvspan(15.5, 20, color="#f3f3f3", zorder=0)
@@ -76,8 +83,7 @@ def stairs() -> None:
     )
     ax.set(xlabel="Step height (cm)", ylabel="Robots that climb out (%)", ylim=(-3, 110))
     ax.set_yticks(range(0, 101, 25))
-    ax.legend(ncols=2, fontsize=9, loc="lower left", bbox_to_anchor=(-0.01, 1.0))
-    ax.set_title("Going up stairs without seeing them", loc="left", fontsize=12, pad=62)
+    heading(ax, "Going up stairs without seeing them")
     save(fig, "students_stairs.png", OUT)
 
 
@@ -93,8 +99,7 @@ def pushes() -> None:
     ax.set(
         xlabel="Sudden change in velocity (m/s)", ylabel="Robots still standing (%)", ylim=(0, 105)
     )
-    ax.legend(ncols=2, fontsize=9, loc="lower left", bbox_to_anchor=(-0.01, 1.0))
-    ax.set_title("Surviving a push", loc="left", fontsize=12, pad=62)
+    heading(ax, "Surviving a push")
     save(fig, "students_pushes.png", OUT)
 
 

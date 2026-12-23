@@ -7,8 +7,9 @@ This repo reproduces the modern ETH legged-robotics recipe end to end and **docu
 component well enough to explain it from scratch**. The `docs/` tree is a first-class part of
 the project: each concept is derived, then linked to the exact code that implements it.
 
-> Status: **Phases 0–1 complete, Phase 2 (rough-terrain teacher) in progress.** See the
-> [roadmap](#roadmap) and [`notes/experiment_log.md`](notes/experiment_log.md).
+> Status (2026-12-23): **Phases 0–2 complete. Phase 3: three of seven blind students trained and
+> tested, the rest are training.** See the [results](#results) and
+> [`notes/experiment_log.md`](notes/experiment_log.md).
 
 ---
 
@@ -55,10 +56,28 @@ advantage normalization. Correct **truncation vs termination** bootstrapping und
 GAE unit-tested against hand-computed trajectories; CI: ruff + pytest on every push (GitHub
 Actions, CPU-only — Phase 0 runs without Isaac Sim).
 
-**Phases 1–3 (1 and 2 complete, 3 in training)**
+**Phases 1–2 — a teacher that sees (complete)**
 
-Go2 flat locomotion training in Isaac Lab, followed by rough-terrain teacher with curriculum and
-domain randomization, followed by DAgger distillation into a recurrent blind student.
+Flat-ground walking first, then a teacher that reads a height map and learns stairs, slopes and
+rubble with a terrain curriculum and domain randomization. Stock Isaac Lab settings trained a robot
+that hardly ever climbs tall stairs; [the Phase 2 report](docs/30_teacher/README.md) covers what had to change.
+
+**Phase 3 — students that don't (in training, results provisional)**
+
+![Success on up stairs by step height](docs/40_distillation/students_stairs.png)
+
+- **A blind robot can climb.** The first student climbs 82.9% of 15.5–20 cm stairs, the teacher
+  92.9% on the same terrain.
+- **It has to practise, not just watch.** The same network trained only on what the teacher does
+  while the teacher drives fails on 76% of all trials.
+- **Memory helps with speed and pushes, hardly with climbing.** A student with no memory climbs
+  about as well (80.0%, within the error bars), but tracks its speed worse and is knocked over more
+  easily.
+  Looking inside the memory agrees: it holds the robot's speed, and no terrain map that a linear
+  readout can find.
+
+One training run each, and no fresh-terrain test yet. Details:
+[Phase 3 report](docs/40_distillation/README.md).
 
 ## Results
 
@@ -69,7 +88,10 @@ domain randomization, followed by DAgger distillation into a recurrent blind stu
 | Go2 flat velocity tracking error | 0.058 m/s, 0.052 rad/s (target < 0.2 m/s) | ✓ Phase 1; 256 episodes, but 6.6% of robots fell within 20 s |
 | Teacher v3: success going up 15.5–20 cm stairs | 88.8% (n=240), stock Isaac Lab policy 0.8% | ✓ Phase 2 gate; terrain never used to pick the checkpoint |
 | Teacher v3: success over all test terrain | 98.2% (n=4000), stock 83.6% | v3 trained 3000 iterations, stock 1500; 1 seed each |
-| Student vs teacher on held-out terrain | _Phase 3_ | — |
+| Blind student with memory: up 15.5–20 cm stairs | 82.9% (n=240), teacher 92.9% on the same terrain | Provisional: usual test terrain, 1 seed |
+| Blind student without memory: same test | 80.0% (n=240) | Provisional, as above |
+| Still standing after a 3 m/s push | teacher 87.3%, student with memory 41.6%, without 31.4% (n=512) | Harder than any push in training (1.41 m/s) |
+| Students vs teacher on fresh terrain | _running_ | Phase 3 |
 
 ## Quickstart
 
