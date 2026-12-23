@@ -1,11 +1,11 @@
 """What does a blind student's memory know about the things it cannot sense?
 
-Runs each student over the test terrain and records its GRU state next to the simulator's truth.
+Runs each student over the test terrain and records its memory state next to the simulator's truth.
 A linear readout is then fitted from memory to truth, and scored on terrain columns it never saw.
 
 Two controls run on the same steps, because a good score means nothing without them:
   - "reading":   the readout gets only the current sensor values, so no memory at all;
-  - "untrained": a GRU of the same size with random weights. Random memories already hold some
+  - "untrained": the same kind and size of memory with random weights. Random memories already hold some
                  history, so only what the student adds beyond this was learned.
 
 Targets: the ground's shape at each of the 187 height-scan points (relative to their mean), trunk
@@ -107,7 +107,9 @@ def main() -> None:
         if policy.net.memory_a is None:
             raise ValueError(f"{name} has no memory to probe")
         torch.manual_seed(0)
-        untrained = Policy(Student(policy.net.obs_dim, 12, policy.net.hidden), env.device)
+        untrained = Policy(
+            Student(policy.net.obs_dim, 12, policy.net.hidden, kind=policy.net.kind), env.device
+        )
         with torch.inference_mode():
             data = record(env, policy, untrained, seed=100)
             test = held_out[data["env"]]

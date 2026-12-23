@@ -1,7 +1,9 @@
+import pytest
 import torch
 from quadruped_distill.algorithms.distill import (
     ACTION_LIMIT,
     AdaptedTeacher,
+    LinearMemory,
     Policy,
     Student,
     Window,
@@ -23,9 +25,10 @@ def _rollout(student, obs, starts):
     return out
 
 
-def test_unroll_resets_memory_exactly_at_episode_starts():
+@pytest.mark.parametrize("kind", ["gru", "ssm"])
+def test_unroll_resets_memory_exactly_at_episode_starts(kind):
     torch.manual_seed(0)
-    student, obs = Student(45, 12), torch.randn(9, 4, 45)
+    student, obs = Student(45, 12, kind=kind), torch.randn(9, 4, 45)
     starts = torch.rand(9, 4) < 0.3
     with torch.no_grad():
         actions, _ = student.unroll(obs, starts, student.initial_state(4))
@@ -55,9 +58,9 @@ def test_split_windows_match_one_long_window():
 def test_only_the_student_with_memory_can_solve_a_memory_task():
     """Label = the first observation of the episode, which later steps no longer show."""
     final = {}
-    for hidden in (32, 0):
+    for kind, hidden in (("gru", 32), ("ssm", 32), ("none", 0)):
         torch.manual_seed(0)
-        student = Student(4, 2, hidden=hidden, mlp=(32,))
+        student = Student(4, 2, hidden=hidden, mlp=(32,), kind=kind)
         optimizer = torch.optim.Adam(student.parameters(), lr=3e-3)
         for _ in range(250):
             window = Window(6, 64, 4, 2, "cpu")
@@ -65,10 +68,10 @@ def test_only_the_student_with_memory_can_solve_a_memory_task():
             window.obs[0, :, :2] = cue
             window.start[0] = True
             window.label[:] = cue
-            final[hidden] = update(
+            final[kind] = update(
                 student, optimizer, window, student.initial_state(64), epochs=1, minibatches=1
             )
-    assert final[32] < 0.15 and final[0] > 0.6
+    assert final["gru"] < 0.15 and final["ssm"] < 0.15 and final["none"] > 0.6
 
 
 def test_teacher_share_schedule():
@@ -77,9 +80,14 @@ def test_teacher_share_schedule():
 
 
 def test_checkpoint_roundtrip_selects_the_right_observations(tmp_path):
-    for obs_dim, hidden, group in ((45, 256, "student"), (45, 0, "student"), (235, 0, "policy")):
-        net = Student(obs_dim, 12, hidden)
-        path = tmp_path / f"{obs_dim}_{hidden}.pt"
+    for obs_dim, hidden, kind, group in (
+        (45, 256, "gru", "student"),
+        (45, 256, "ssm", "student"),
+        (45, 0, "gru", "student"),
+        (235, 0, "gru", "policy"),
+    ):
+        net = Student(obs_dim, 12, hidden, kind=kind)
+        path = tmp_path / f"{obs_dim}_{hidden}_{kind}.pt"
         torch.save(
             {
                 "model_state_dict": net.state_dict()
@@ -143,3 +151,14 @@ def test_adapted_teacher_checkpoint_roundtrip(tmp_path):
     with torch.no_grad():
         expected = student.step(obs, student.initial_state(3))[0].clamp(-ACTION_LIMIT, ACTION_LIMIT)
         assert policy.group == "student" and torch.allclose(policy({"student": obs}), expected)
+
+
+def test_state_space_memory_forgets_at_its_set_rate():
+    memory = LinearMemory(3, 8, fastest=0.1, slowest=1.0)
+    x = torch.zeros(51, 1, 3)
+    x[0] = 1.0
+    with torch.no_grad():
+        states, _ = memory(x, torch.zeros(1, 1, 8))
+    size = states[:, 0].unflatten(-1, (2, 4)).norm(dim=1)  # (T, oscillators)
+    expected = torch.exp(-1.0 / torch.logspace(-1, 0, 4))  # one second = 50 steps later
+    assert torch.allclose(size[50] / size[0], expected, rtol=1e-3)

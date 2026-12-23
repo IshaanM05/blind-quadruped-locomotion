@@ -3,6 +3,7 @@
     python -u scripts/train_distill.py --teacher /path/model_1499.pt --name dagger_gru
     ... --mode bc         teacher drives throughout (behaviour cloning)
     ... --mode rma        frozen teacher + a GRU that guesses what the teacher saw
+    ... --memory ssm      linear state-space memory instead of the GRU
     ... --no-memory       plain MLP student: is the GRU doing real work?
 
 Writes logs/distill/<time>_<name>/ with student_*.pt, config.json and TensorBoard curves.
@@ -24,6 +25,7 @@ parser.add_argument("--teacher", required=True)
 parser.add_argument("--name", required=True)
 parser.add_argument("--mode", choices=["dagger", "bc", "rma"], default="dagger")
 parser.add_argument("--no-memory", action="store_true")
+parser.add_argument("--memory", choices=["gru", "ssm"], default="gru")
 parser.add_argument("--iterations", type=int, default=1000)
 parser.add_argument(
     "--warmup", type=int, default=100, help="iterations over which the teacher hands over (DAgger)"
@@ -76,7 +78,7 @@ def main() -> None:
     elif args.no_memory:
         student = Student(obs_dim, act_dim, 0, (512, 256, 128))
     else:
-        student = Student(obs_dim, act_dim)
+        student = Student(obs_dim, act_dim, kind=args.memory)
     student.to(device)
     optimizer = torch.optim.Adam([p for p in student.parameters() if p.requires_grad], lr=args.lr)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, args.iterations)
