@@ -6,9 +6,6 @@ python scripts/plot_students.py   # redraw everything; policies without results 
 import json
 
 import matplotlib.pyplot as plt
-import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import Rectangle
 from plot_teacher import AQUA, BLUE, INK, MAGENTA, MUTED, ORANGE, RESULTS, ROOT, YELLOW, save
 
 OUT = ROOT / "docs" / "40_distillation"
@@ -20,13 +17,25 @@ LINES = {
     "bc_gru": ("Student that only watched", YELLOW),
     "blind_gru": ("Blind, no teacher", MAGENTA),
 }
-MEMORIES = {
-    "dagger_gru": "GRU",
-    "dagger_ssm": "State-space",
-    "rma_gru": "GRU, copies what\nthe teacher saw",
-    "blind_gru": "GRU, no teacher",
+READOUTS = {
+    "memory": ("Student's memory", ORANGE),
+    "recent": ("Last 0.5 s of readings", BLUE),
+    "untrained": ("Untrained memory", "#a8a8a8"),
 }
-GAIN = LinearSegmentedColormap.from_list("gain", ["#f5f8fd", "#8fbcf0", "#257de0", "#0c3f7d"])
+# row label -> (part of the probe results, where in it)
+KNOWN = {
+    "Forward speed error": ("scalars", "speed_error_x"),
+    "Vertical speed": ("scalars", "speed_up"),
+    "Sideways speed error": ("scalars", "speed_error_y"),
+    "Trunk height": ("scalars", "trunk_height"),
+    "Up stairs: steps behind": ("steps", ("pyramid_stairs_inv", "behind")),
+    "Up stairs: steps ahead": ("steps", ("pyramid_stairs_inv", "ahead")),
+    "Obstacles: ground behind": ("steps", ("discrete_obstacles", "behind")),
+    "Obstacles: ground ahead": ("steps", ("discrete_obstacles", "ahead")),
+    "Bumpy: ground behind": ("steps", ("random_rough", "behind")),
+    "Bumpy: ground ahead": ("steps", ("random_rough", "ahead")),
+    "Friction": ("scalars", "friction"),
+}
 
 
 def load(kind: str, name: str) -> dict | None:
@@ -75,7 +84,7 @@ def stairs() -> None:
 def pushes() -> None:
     fig, ax = plt.subplots(figsize=(7.2, 4))
     ax.axvline(1.41, color=MUTED, lw=1.5, ls=(0, (6, 4)))
-    ax.text(1.37, 6, "Hardest push\nin training: 1.41", ha="right", color=MUTED, fontsize=9)
+    ax.text(1.37, 48, "Hardest push\nin training: 1.41", ha="right", color=MUTED, fontsize=9)
     lines(
         ax,
         "push",
@@ -89,43 +98,31 @@ def pushes() -> None:
     save(fig, "students_pushes.png", OUT)
 
 
-def memory_map(terrain: str = "pyramid_stairs_inv") -> None:
-    """Where around the robot does the memory know the steps, beyond an untrained memory?"""
-    found = {
-        n: json.loads((RESULTS / f"probe_{n}.json").read_text())
-        for n in MEMORIES
-        if load("probe", n)
-    }
-    found = {n: d for n, d in found.items() if "map" in d["policies"][n]}
-    if not found:
-        raise FileNotFoundError("results/probe_*.json with step maps")
-    fig, axes = plt.subplots(1, len(found), figsize=(2.6 * len(found) + 1, 4.4), squeeze=False)
-    for ax, (name, data) in zip(axes[0], found.items(), strict=True):
-        xy = np.array(data["scan_xy"])
-        scores = data["policies"][name]["map"][terrain]
-        gain = np.array(scores["memory"]) - np.array(scores["untrained"])
-        image = ax.imshow(
-            gain.reshape(11, 17).T,  # rows of the picture run front to back
-            origin="lower",
-            extent=(xy[:, 1].min() - 0.05, xy[:, 1].max() + 0.05, -0.85, 0.85),
-            cmap=GAIN,
-            vmin=0,
-            vmax=0.4,
-        )
-        ax.add_patch(Rectangle((-0.155, -0.35), 0.31, 0.7, fill=False, ec=INK, lw=1.2))
-        ax.text(0, 0, "robot", ha="center", va="center", fontsize=8, color=INK)
-        ax.set_title(MEMORIES[name], fontsize=10, loc="left")
-        ax.set_xticks([-0.5, 0, 0.5])
-        ax.invert_xaxis()  # the robot's left is on the left
-        ax.grid(False)
-    axes[0][0].set_ylabel("Behind  ←  distance (m)  →  ahead")
-    bar = fig.colorbar(image, ax=axes[0].tolist(), shrink=0.8)
-    bar.set_label("Extra share of the steps' height explained (R²)", color=MUTED)
-    save(fig, f"memory_map_{terrain}.png", OUT)
+def memory_contents(name: str = "dagger_gru") -> None:
+    """What can be read out of a student's memory, next to what needs no trained memory."""
+    probe = load("probe", name)
+    if not probe:
+        raise FileNotFoundError(f"results/probe_{name}.json")
+    fig, ax = plt.subplots(figsize=(7.2, 4.6))
+    rows = list(range(len(KNOWN)))[::-1]
+    for i, (readout, (label, color)) in enumerate(READOUTS.items()):
+        x = []
+        for part, where in KNOWN.values():
+            if part == "scalars":
+                x.append(probe["scalars"][readout][where])
+            else:
+                x.append(probe["steps"][where[0]][where[1]][readout]["r2"])
+        ax.scatter(x, rows, s=64, color=color, label=label, ec="white", lw=1.5, zorder=5 - i)
+    ax.set_yticks(rows, list(KNOWN), color=INK)
+    ax.axhline(rows[3] - 0.5, color=MUTED, lw=1)
+    ax.set(xlabel="Share of the variation explained (R²)", xlim=(-0.03, 1), ylim=(-0.6, 10.6))
+    ax.legend(ncols=3, fontsize=9, loc="lower left", bbox_to_anchor=(-0.4, 1.0))
+    ax.set_title("What a linear readout finds in the student's memory", loc="left", x=-0.38, pad=34)
+    save(fig, "memory_contents.png", OUT)
 
 
 if __name__ == "__main__":
-    for figure in (stairs, pushes, memory_map):
+    for figure in (stairs, pushes, memory_contents):
         try:
             figure()
         except FileNotFoundError as missing:

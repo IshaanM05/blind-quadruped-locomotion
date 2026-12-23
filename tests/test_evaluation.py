@@ -5,6 +5,7 @@ from quadruped_distill.evaluation import (
     MaskedMean,
     bootstrap_r2,
     curriculum_ceiling,
+    mlp_predict,
     r_squared,
     ridge_predict,
     wilson_interval,
@@ -62,3 +63,14 @@ def test_bootstrap_resamples_patches_not_rows():
     many = bootstrap_r2(y[copies], {"a": (y + noise)[copies]}, copies)["a"]
     assert torch.allclose(once, many)
     assert once.std() > 0.02
+
+
+def test_network_readout_finds_what_a_linear_one_cannot():
+    torch.manual_seed(0)
+    x = torch.randn(3000, 4)
+    y = torch.stack([x[:, 0] * x[:, 1], torch.randn(3000)], dim=1)
+    fold = torch.arange(3000) % 4
+    assert r_squared(y, ridge_predict(x, y, fold))[0] < 0.05
+    r2 = r_squared(y, mlp_predict(x, y, fold, hidden=64))
+    assert r2[0] > 0.7
+    assert abs(r2[1]) < 0.1

@@ -19,7 +19,10 @@ def make_eval_env(
     film: bool = False,
 ) -> ManagerBasedRLEnv:
     """``physics="nominal"``: friction 0.8/0.6, no pushes, sensor noise, or mass/gain changes.
-    ``physics="randomized"``: everything as in training."""
+    ``physics="randomized"``: everything as in training.
+
+    ``device="cpu"`` is for smoke tests only. The simulator keeps robots from touching each other only
+    on the GPU; on the CPU they bump into one another on flat ground and fall."""
     cfg = parse_env_cfg(TASK, device=device, num_envs=num_envs)
     cfg.seed = seed
     cfg.scene.terrain.terrain_generator.seed = seed

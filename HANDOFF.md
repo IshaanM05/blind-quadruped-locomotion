@@ -12,7 +12,8 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
   - Open question: removing the critic's extra information gave a *better* run. A second seed of both versions is queued.
 - **Phase 3, distillation: training since 19:05 on 2026-12-23.** The first blind student (`dagger_gru`) climbs 15.5-20 cm stairs
   82.9% of the time against the teacher's 92.9% on the same terrain, but survives a 3 m/s push only 41.6% of the time against
-  87.3%. Still to come: `bc_gru`, `dagger_mlp`, `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, one fresh-terrain test of all
+  87.3%. The student that only watched the teacher (`bc_gru`) fails: 23.8% over all terrain. First memory probe: the memory holds
+  the robot's speed, not a map, as far as a linear readout can tell. Still to come: `dagger_mlp`, `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, one fresh-terrain test of all
   students (quote those numbers), then the two second seeds. Progress: `logs/console/phase3_queue.log`. Restarting
   `study/prep/paused_queue/phase3.sh` (local) skips finished runs. Design: `docs/40_distillation/README.md`.
 

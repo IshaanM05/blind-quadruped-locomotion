@@ -65,6 +65,7 @@ SCALARS = (
 )
 SCAN = slice(48, 235)  # position of the height scan in the noise-free critic observation
 READOUTS = ("memory", "recent", "untrained", "reading")
+ROWS = Path("logs/probe_rows")
 
 
 def truth(obs: dict[str, torch.Tensor], rays: torch.Tensor) -> torch.Tensor:
@@ -125,11 +126,10 @@ def summarise(y: torch.Tensor, predicted: dict, tile: torch.Tensor, regions: dic
     out = {}
     for region, points in regions.items():
         draws = bootstrap_r2(y[:, points], {k: p[:, points] for k, p in predicted.items()}, tile)
-        spread = (y[:, points] - y[:, points].mean(0)).square().sum()
         entry = {}
         for k, p in predicted.items():
             entry[k] = {
-                "r2": 1 - ((y[:, points] - p[:, points]).square().sum() / spread).item(),
+                "r2": r_squared(y[:, points], p[:, points], pooled=True).item(),
                 "ci95": draws[k].quantile(torch.tensor([0.025, 0.975]).to(draws[k])).tolist(),
             }
             if k != "memory":
@@ -173,6 +173,10 @@ def main() -> None:
             data = record(env, policy, untrained, rays, seed=100)
             y, row_column = data["truth"].double(), column[data["env"]]
             tile = data["env"] % 200  # level and column together
+            ROWS.mkdir(parents=True, exist_ok=True)  # for probe_nonlinear.py; too large for git
+            saved = {k: data[k].half().cpu() for k in READOUTS}
+            saved |= {"truth": data["truth"].cpu(), "column": row_column.cpu(), "tile": tile.cpu()}
+            torch.save(saved | {"kinds": kinds, "rays": rays.cpu()}, ROWS / f"{name}.pt")
             n = len(SCALARS)
             groups = {"all": torch.ones_like(tile, dtype=torch.bool)}
             groups |= {kind: row_column // 4 == i for i, kind in enumerate(kinds)}

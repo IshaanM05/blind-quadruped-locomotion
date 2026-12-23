@@ -1,6 +1,6 @@
 # Distillation: from a teacher that sees to a student that remembers (Phase 3)
 
-> **Status, 2026-12-23: first of seven students trained and tested; the rest are running.** Numbers are provisional
+> **Status, 2026-12-23: two of seven students trained and tested; the rest are running.** Numbers are provisional
 > until all of them have been tested on fresh terrain.
 > Code: `algorithms/distill/`, `scripts/train_distill.py`, `scripts/probe_memory.py`, `scripts/plot_students.py`.
 
@@ -44,29 +44,34 @@ read against the teacher directly.
 
 ## Results so far
 
-The student with memory (`dagger_gru`, 1000 iterations, 1h22m) against its teacher, on the usual test terrain:
+Two students with the same memory and the same training time (1000 iterations, about 1h20m), on the usual test terrain:
 
-| | Teacher | Student |
-|---|---|---|
-| Up stairs, 15.5–20 cm (n = 240) | 92.9% (89.0–95.5) | 82.9% (77.6–87.1) |
-| Up stairs, 18.5–20 cm (n = 80) | 85% | 68% |
-| Down stairs, 15.5–20 cm (n = 240) | 96.7% | 97.1% |
-| All terrain (n = 4000) | 98.6% | 97.8% |
-| Speed error, all terrain | 0.116 m/s | 0.128 m/s |
-| Still standing after a 2 m/s push (n = 512) | 99.6% | 90.2% |
-| Still standing after a 3 m/s push (n = 512) | 87.3% | 41.6% |
+| | Teacher | Student drives (`dagger_gru`) | Teacher drives (`bc_gru`) |
+|---|---|---|---|
+| Up stairs, 15.5–20 cm (n = 240) | 92.9% (89.0–95.5) | 82.9% (77.6–87.1) | 0.4% (0.1–2.3) |
+| Up stairs, 18.5–20 cm (n = 80) | 85% | 68% | 0% |
+| Down stairs, 15.5–20 cm (n = 240) | 96.7% | 97.1% | 52.9% |
+| All terrain (n = 4000) | 98.6% | 97.8% | 23.8% |
+| Falls, all terrain | 0.3% | 0.4% | 74.1% |
+| Speed error, all terrain | 0.116 m/s | 0.128 m/s | 0.553 m/s |
+| Still standing after a 2 m/s push (n = 512) | 99.6% | 90.2% | 12.7% |
+| Still standing after a 3 m/s push (n = 512) | 87.3% | 41.6% | 6.4% |
 
 Brackets are 95% intervals. The teacher's checkpoint was chosen on this terrain, which flatters it: on fresh terrain it
-climbed 88.8%. The student has not been tested there yet.
+climbed 88.8%. The students have not been tested there yet.
 
 ![Success on up stairs by step height](students_stairs.png)
 ![Share of robots still standing after a push](students_pushes.png)
 
-- **The student climbs almost everything the teacher climbs, without seeing it.** It falls behind only on the tallest steps, above about 16 cm.
+- **The student climbs almost everything the teacher climbs, without seeing it.** It falls behind only on the tallest
+  steps, above about 16 cm.
 - **It is much easier to knock over.** Up to the hardest push seen in training (1.41 m/s) the two are level; beyond it
   the student falls away. The teacher is told its exact speed at the moment of the push and the student has to work it
   out. That is a guess at the cause; it has not been tested.
-- **Whether memory is what makes this work is still open.** That needs the student without memory, which is queued.
+- **Who drives during training decides everything.** The student that only watched copied the teacher more closely in
+  training (error 0.02 against 0.09) and is useless on its own: it falls within 5 s on flat ground without a push. Its
+  first small mistakes lead to situations the teacher never got into, where it was never told what to do.
+- **Whether memory is what makes this work is still open.** That needs the student without memory, which is training.
 
 ## What does the memory know?
 
@@ -84,14 +89,36 @@ on terrain columns the readout never saw.
 - **Error bars** come from resampling whole patches of ground, because robots on the same patch are not independent.
 - **Behind against ahead, on irregular ground only.** Ground behind the robot has been walked on and ground ahead has
   not, so a real map should gain more behind. Stairs cannot show this: they repeat, so knowing the last step gives the
-  next one (in a made-up test, a readout that knew only the steps behind predicted those ahead with R² = 0.998). Bumpy
-  ground and scattered obstacles do not repeat, so the comparison is made there.
-- **Closest work found so far:** SleepWalking (arXiv 2608.30883) trains a blind policy's memory to reconstruct
-  the terrain, and REAL (arXiv 2603.17653) distils into a Mamba student that also uses vision. Neither a state-space
-  student nor reading terrain from memory is new on its own. The open question is what appears without a
-  reconstruction loss, and whether the kind of memory changes it. This was a short search, not a full review.
+  next one (in a made-up test, a readout that knew only the steps behind predicted those ahead with R² = 0.998).
+  Scattered obstacles, 0.4–1 m wide, are the fair test. Bumpy ground does not repeat either, but its bumps are random
+  every 10 cm, so even a perfect memory would know only the few spots the feet touched.
 
-## Known limits, before any result
+**First result, provisional: the memory is more a speedometer than a map** (`dagger_gru`; 1 = perfect, 0 = no better
+than the average).
+
+![What a linear readout finds in the student's memory](memory_contents.png)
+
+| R² of the readout | Memory | Last 0.5 s of readings | Untrained memory |
+|---|---|---|---|
+| How far forward speed is off the command | **0.83** | 0.56 | 0.62 |
+| Up stairs, steps behind | 0.16 | 0.15 | 0.10 |
+| Up stairs, steps ahead | 0.12 | 0.11 | 0.08 |
+| Obstacles, ground behind | 0.05 | 0.06 | 0.02 |
+| Obstacles, ground ahead | 0.00 | −0.01 | −0.02 |
+| Bumpy ground, behind or ahead | 0.00 | 0.00 | 0.00 |
+
+- Training taught the memory to work out how fast the robot is moving, which no sensor reports.
+- It holds a little about steps, but hardly more than the last half second of readings already gives away. On obstacles,
+  the fair test for a map, it holds slightly less than those readings do.
+- So the student climbs 83% of tall stairs without a map that this readout can find. That does not prove there is none:
+  a map could be stored in a form a linear readout misses. The same test with a small neural network is queued.
+
+**Closest work found so far.** SleepWalking (arXiv 2608.30883) trains a blind policy's memory to reconstruct
+the terrain, and REAL (arXiv 2603.17653) distils into a Mamba student that also uses vision. Neither a state-space
+student nor reading terrain from memory is new on its own. The open question is what appears without a
+reconstruction loss, and whether the kind of memory changes it. This was a short search, not a full review.
+
+## Known limits
 
 - One training seed per student.
 - Blind RL gets 1500 iterations; the students also benefit from the teacher's 3000. If blind RL is still improving

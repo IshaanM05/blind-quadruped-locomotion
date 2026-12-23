@@ -86,11 +86,71 @@ def ridge_predict(
     return out
 
 
-def r_squared(y: torch.Tensor, predicted: torch.Tensor) -> torch.Tensor:
-    """Share of each target's variance explained: 1 = perfect, 0 = no better than the average."""
+def mlp_predict(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    fold: torch.Tensor,
+    hidden: int = 256,
+    max_epochs: int = 60,
+    patience: int = 6,
+    seed: int = 0,
+) -> torch.Tensor:
+    """Like ``ridge_predict``, with a two-layer network as the readout.
+
+    A linear readout misses what is stored in a tangled form. This one can untangle it, but may also do
+    work of its own, so it only means something next to the same network on the controls. The next fold
+    decides when to stop training. Targets are standardised so that each counts equally.
+    """
+    x, y = x.float(), y.double()
+    out, folds = torch.empty_like(y), int(fold.max()) + 1
+    for k in range(folds):
+        test, choose = fold == k, fold == (k + 1) % folds
+        fit = (~test & ~choose).nonzero().squeeze(1)
+        mean, std = x[fit].mean(0), x[fit].std(0).clamp(min=1e-3)
+        y_mean, y_std = y[fit].mean(0), y[fit].std(0).clamp(min=1e-9)
+        inputs, targets = ((x - mean) / std).clamp(-10, 10), ((y - y_mean) / y_std).float()
+        torch.manual_seed(seed)
+        net = torch.nn.Sequential(
+            torch.nn.Linear(x.shape[1], hidden),
+            torch.nn.ELU(),
+            torch.nn.Dropout(0.2),
+            torch.nn.Linear(hidden, hidden),
+            torch.nn.ELU(),
+            torch.nn.Linear(hidden, y.shape[1]),
+        ).to(x.device)
+        optimizer = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-2)
+        best, best_error, waited = None, float("inf"), 0
+        for _ in range(max_epochs):
+            net.train()
+            for rows in fit[torch.randperm(len(fit), device=x.device)].split(256):
+                loss = (net(inputs[rows]) - targets[rows]).square().mean()
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+            net.eval()
+            with torch.no_grad():
+                error = (net(inputs[choose]) - targets[choose]).square().mean().item()
+                if error < best_error:
+                    best, best_error, waited = net(inputs[test]), error, 0
+                else:
+                    waited += 1
+            if waited >= patience:
+                break
+        out[test] = best.double() * y_std + y_mean
+    return out
+
+
+def r_squared(y: torch.Tensor, predicted: torch.Tensor, pooled: bool = False) -> torch.Tensor:
+    """Share of each target's variance explained: 1 = perfect, 0 = no better than the average.
+
+    ``pooled`` gives one number for all targets together, so targets that vary more count for more.
+    """
     y = y.double()
-    spread = (y - y.mean(0)).square().sum(0).clamp(min=1e-12)
-    return 1 - (y - predicted).square().sum(0) / spread
+    error = (y - predicted).square().sum(0)
+    spread = (y - y.mean(0)).square().sum(0)
+    if pooled:
+        error, spread = error.sum(), spread.sum()
+    return 1 - error / spread.clamp(min=1e-12)
 
 
 def bootstrap_r2(
