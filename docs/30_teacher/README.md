@@ -1,6 +1,6 @@
 # The teacher: terrain, curriculum, randomization, asymmetric critic (Phase 2)
 
-> **Status, 2026-12-23: gate passed; both ablations still training.** Code: `tasks/rough/`,
+> **Status, 2026-12-23: gate passed; ablations not finished yet.** Code: `tasks/rough/`,
 > `mdp/privileged.py`, `mdp/locomotion.py`. Every run has a row in `notes/experiment_log.md`.
 
 **What.** A Go2 that walks over stairs, slopes, bumps and obstacles. It is a *teacher*: it sees the ground

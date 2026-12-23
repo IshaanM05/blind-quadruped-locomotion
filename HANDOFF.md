@@ -11,9 +11,10 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 - **Phase 2, rough-terrain teacher: gate passed on 2026-12-23.** Teacher v3 at 3000 iterations climbs 15.5-20 cm
   stairs 92.9% of the time and succeeds in 98.6% of all trials (stock: 1.3% and 83.7%). The full story, figures
   and limits are in `docs/30_teacher/README.md`.
-  - Running now: `ablation_no_curriculum`, then `ablation_symmetric_critic`. Check `logs/console/*.status`; results
-    go to `results/terrain_eval_<name>_nominal.json`.
-  - Queued after them: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes
+  - Paused on 2026-12-23 at 11:20, nothing is running: `ablation_no_curriculum` has checkpoint 800 of 1500;
+    `ablation_symmetric_critic` has not started. The local script `study/prep/paused_queue/resume.sh` continues both
+    (command in its header) and tests each into `results/terrain_eval_<name>_nominal.json`.
+  - The same script then runs: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes
     (`push_eval_final.json`), the Phase 1 flat policy re-measured, and videos in `media/`.
 - **Phase 3, distillation**: code written and tested (`algorithms/distill/`, `scripts/train_distill.py`),
   no real run yet. It now has a teacher worth copying.
