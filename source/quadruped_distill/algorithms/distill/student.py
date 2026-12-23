@@ -40,16 +40,28 @@ class Student(nn.Module):
     def initial_state(self, num_envs: int, device: torch.device | str = "cpu") -> torch.Tensor:
         return torch.zeros(num_envs, self.hidden, device=device)
 
-    def step(self, obs: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def predict(self, obs: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """What the loss compares with the teacher; for a plain student that is the action."""
         if self.memory_a is None:
             return self.actor(obs), state
         out, new_state = self.memory_a.rnn(obs.unsqueeze(0), state.unsqueeze(0))
         return self.actor(out.squeeze(0)), new_state.squeeze(0)
 
+    def target(self, teacher_obs: torch.Tensor, teacher_action: torch.Tensor) -> torch.Tensor:
+        """What ``predict`` should have said."""
+        return teacher_action
+
+    def act(self, obs: torch.Tensor, prediction: torch.Tensor) -> torch.Tensor:
+        return prediction
+
+    def step(self, obs: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        prediction, state = self.predict(obs, state)
+        return self.act(obs, prediction), state
+
     def unroll(
         self, obs: torch.Tensor, starts: torch.Tensor, state: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Actions for a window ``obs`` (T, N, obs_dim), with gradients through all T steps.
+        """Predictions for a window ``obs`` (T, N, obs_dim), with gradients through all T steps.
 
         ``starts[t]`` marks envs whose episode BEGINS at step t; their memory is wiped before that
         step. Without the wipe the student would carry the terrain it remembers from a robot that
@@ -57,11 +69,45 @@ class Student(nn.Module):
         """
         if self.memory_a is None:
             return self.actor(obs), state
-        actions = []
+        predictions = []
         for t in range(obs.shape[0]):
-            action, state = self.step(obs[t], state * (~starts[t]).unsqueeze(-1))
-            actions.append(action)
-        return torch.stack(actions), state
+            prediction, state = self.predict(obs[t], state * (~starts[t]).unsqueeze(-1))
+            predictions.append(prediction)
+        return torch.stack(predictions), state
+
+
+class AdaptedTeacher(Student):
+    """RMA-style student: the frozen teacher, with a learned guess in place of what it can't see.
+
+    The teacher's first layer computes ``W_seen x + W_hidden e + b``, where ``e`` is the base velocity
+    and height scan. ``e`` reaches the action only through ``z = W_hidden e``, so a GRU learns to
+    predict ``z`` from the history of ``x`` and the teacher does the rest. In the original RMA (Kumar
+    et al. 2021) an encoder for ``z`` is trained together with the base policy; here the teacher's own
+    first layer plays that part, so the same teacher serves both distillation methods.
+    """
+
+    def __init__(
+        self,
+        obs_dim: int,
+        teacher: nn.Sequential,
+        hidden: int = 256,
+        mlp: tuple[int, ...] = (256, 128),
+    ):
+        super().__init__(obs_dim, teacher[0].out_features, hidden, mlp)
+        self.teacher = teacher.requires_grad_(False)
+
+    def _split(self) -> tuple[torch.Tensor, torch.Tensor]:
+        """First-layer weights for what the student can see, and for velocity + height scan."""
+        w, seen = self.teacher[0].weight, slice(3, 3 + self.obs_dim)
+        return w[:, seen], torch.cat([w[:, : seen.start], w[:, seen.stop :]], dim=1)
+
+    def target(self, teacher_obs: torch.Tensor, teacher_action: torch.Tensor) -> torch.Tensor:
+        hidden = torch.cat([teacher_obs[:, :3], teacher_obs[:, 3 + self.obs_dim :]], dim=1)
+        return hidden @ self._split()[1].T
+
+    def act(self, obs: torch.Tensor, prediction: torch.Tensor) -> torch.Tensor:
+        first = obs @ self._split()[0].T + self.teacher[0].bias + prediction
+        return self.teacher[1:](first)
 
 
 class Policy:
@@ -89,18 +135,27 @@ class Policy:
 def load_policy(checkpoint: str, device: torch.device | str = "cpu") -> Policy:
     """Rebuild any of the project's actors from its weights; the critic is ignored."""
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)["model_state_dict"]
-    state = {k: v for k, v in state.items() if k.startswith(("actor.", "memory_a."))}
-    idx = sorted(
-        int(k.split(".")[1]) for k in state if k.startswith("actor.") and k.endswith(".weight")
-    )
-    if not idx:
+    state = {k: v for k, v in state.items() if k.startswith(("actor.", "memory_a.", "teacher."))}
+    if not any(k.startswith("actor.") for k in state):
         raise ValueError(f"no 'actor.N.weight' entries in {checkpoint}")
-    widths = [state[f"actor.{i}.weight"].shape[0] for i in idx]
+
+    def layers(name: str) -> tuple[int, list[int]]:
+        """Input size and output widths of the MLP stored under ``name``."""
+        keys = [k for k in state if k.startswith(f"{name}.") and k.endswith(".weight")]
+        weights = [state[k] for k in sorted(keys, key=lambda k: int(k.split(".")[1]))]
+        return weights[0].shape[1], [w.shape[0] for w in weights]
+
+    actor_in, widths = layers("actor")
     rnn = state.get("memory_a.rnn.weight_ih_l0")
-    obs_dim = rnn.shape[1] if rnn is not None else state[f"actor.{idx[0]}.weight"].shape[1]
+    obs_dim = rnn.shape[1] if rnn is not None else actor_in
     hidden = state["memory_a.rnn.weight_hh_l0"].shape[1] if rnn is not None else 0
     if rnn is not None and rnn.shape[0] != 3 * hidden:  # a GRU stacks 3 gates, an LSTM 4
         raise ValueError("only GRU memories are supported")
-    net = Student(obs_dim, widths[-1], hidden, tuple(widths[:-1]))
+    if any(k.startswith("teacher.") for k in state):
+        teacher_in, teacher_widths = layers("teacher")
+        teacher = Student(teacher_in, teacher_widths[-1], 0, tuple(teacher_widths[:-1])).actor
+        net = AdaptedTeacher(obs_dim, teacher, hidden, tuple(widths[:-1]))
+    else:
+        net = Student(obs_dim, widths[-1], hidden, tuple(widths[:-1]))
     net.load_state_dict(state)
     return Policy(net, device)

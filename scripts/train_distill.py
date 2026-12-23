@@ -2,12 +2,14 @@
 
     python -u scripts/train_distill.py --teacher /path/model_1499.pt --name dagger_gru
     ... --mode bc         teacher drives throughout (behaviour cloning)
+    ... --mode rma        frozen teacher + a GRU that guesses what the teacher saw
     ... --no-memory       plain MLP student: is the GRU doing real work?
 
 Writes logs/distill/<time>_<name>/ with student_*.pt, config.json and TensorBoard curves.
 """
 
 import argparse
+import copy
 import json
 import time
 from datetime import datetime
@@ -20,7 +22,7 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument("--teacher", required=True)
 parser.add_argument("--name", required=True)
-parser.add_argument("--mode", choices=["dagger", "bc"], default="dagger")
+parser.add_argument("--mode", choices=["dagger", "bc", "rma"], default="dagger")
 parser.add_argument("--no-memory", action="store_true")
 parser.add_argument("--iterations", type=int, default=1000)
 parser.add_argument(
@@ -43,6 +45,7 @@ import torch  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 from quadruped_distill.algorithms.distill import (  # noqa: E402
     ACTION_LIMIT,
+    AdaptedTeacher,
     Student,
     Window,
     load_policy,
@@ -68,14 +71,17 @@ def main() -> None:
         env.episode_length_buf, int(env.max_episode_length)
     )  # desynchronise
     obs_dim, act_dim = obs["student"].shape[1], env.action_manager.total_action_dim
-    student = (
-        Student(obs_dim, act_dim, 0, (512, 256, 128))
-        if args.no_memory
-        else Student(obs_dim, act_dim)
-    ).to(device)
-    optimizer = torch.optim.Adam(student.parameters(), lr=args.lr)
+    if args.mode == "rma":
+        student = AdaptedTeacher(obs_dim, copy.deepcopy(teacher.net.actor))
+    elif args.no_memory:
+        student = Student(obs_dim, act_dim, 0, (512, 256, 128))
+    else:
+        student = Student(obs_dim, act_dim)
+    student.to(device)
+    optimizer = torch.optim.Adam([p for p in student.parameters() if p.requires_grad], lr=args.lr)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, args.iterations)
-    window = Window(args.steps, n, obs_dim, act_dim, device)
+    label_dim = student.actor[-1].out_features
+    window = Window(args.steps, n, obs_dim, label_dim, device)
 
     run = args.log_root / f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{args.name}"
     run.mkdir(parents=True)
@@ -99,14 +105,12 @@ def main() -> None:
         first_state, falls = state, 0
         with torch.no_grad():
             for t in range(args.steps):
-                window.start[t], window.obs[t], window.label[t] = (
-                    start,
-                    obs["student"],
-                    teacher(obs),
-                )
+                expert = teacher(obs)
+                window.start[t], window.obs[t] = start, obs["student"]
+                window.label[t] = student.target(obs["policy"], expert)
                 action, state = student.step(window.obs[t], state * (~start).unsqueeze(-1))
                 obs, _, terminated, truncated, _ = env.step(
-                    torch.where(teacher_drives.unsqueeze(-1), window.label[t], action).clamp(
+                    torch.where(teacher_drives.unsqueeze(-1), expert, action).clamp(
                         -ACTION_LIMIT, ACTION_LIMIT
                     )
                 )
@@ -116,7 +120,7 @@ def main() -> None:
         schedule.step()
 
         falls_per_1000s = 1000 * falls / (n * args.steps * env.step_dt)
-        writer.add_scalar("distill/action_mse", loss, it)
+        writer.add_scalar("distill/loss", loss, it)
         writer.add_scalar("distill/falls_per_1000s", falls_per_1000s, it)
         writer.add_scalar("distill/teacher_share", share, it)
         print(

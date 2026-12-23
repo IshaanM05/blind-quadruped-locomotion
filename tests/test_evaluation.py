@@ -4,6 +4,7 @@ import torch
 from quadruped_distill.evaluation import (
     MaskedMean,
     curriculum_ceiling,
+    ridge_probe,
     wilson_interval,
 )
 
@@ -29,3 +30,13 @@ def test_curriculum_ceiling_catches_the_phase2_command_bug():
     fixed = curriculum_ceiling(0.5, (10.0, 10.0), heading_command=True, standing_fraction=0.1)
     assert buggy["mean_level"] < 3.5
     assert fixed["mean_level"] > 5.0
+
+
+def test_ridge_probe_finds_a_linear_signal_and_reports_none_where_there_is_none():
+    torch.manual_seed(0)
+    x = torch.randn(4000, 20)
+    signal = x[:, :2] @ torch.tensor([[1.0], [2.0]]) + 0.5 * torch.randn(4000, 1) + 7.0
+    y = torch.cat([signal, torch.randn(4000, 1)], dim=1)
+    r2 = ridge_probe(x, y, torch.arange(4000) % 4 == 3)
+    assert abs(r2[0] - 5 / 5.25) < 0.02  # variance explained: (1 + 4) / (1 + 4 + 0.25)
+    assert abs(r2[1]) < 0.05

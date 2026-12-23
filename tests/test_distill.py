@@ -1,6 +1,7 @@
 import torch
 from quadruped_distill.algorithms.distill import (
     ACTION_LIMIT,
+    AdaptedTeacher,
     Policy,
     Student,
     Window,
@@ -102,3 +103,43 @@ def test_policy_cannot_feed_itself_runaway_actions():
         net.actor[-1].bias.fill_(1e6)
     action = Policy(net, "cpu")({"student": torch.zeros(3, 45)})
     assert action.abs().max() == ACTION_LIMIT
+
+
+def _adapted():
+    torch.manual_seed(0)
+    teacher = Student(235, 12, 0, (64, 32))
+    return teacher, AdaptedTeacher(45, teacher.actor, hidden=16, mlp=(32,))
+
+
+def test_adapted_teacher_with_a_perfect_guess_is_the_teacher():
+    """Proves the split of the first layer is right: student obs = teacher obs[3:48]."""
+    teacher, student = _adapted()
+    obs = torch.randn(7, 235)
+    with torch.no_grad():
+        expert = teacher.actor(obs)
+        assert torch.allclose(
+            student.act(obs[:, 3:48], student.target(obs, expert)), expert, atol=1e-5
+        )
+
+
+def test_adaptation_trains_the_guess_and_never_the_teacher():
+    teacher, student = _adapted()
+    before = [p.clone() for p in teacher.parameters()]
+    optimizer = torch.optim.Adam([p for p in student.parameters() if p.requires_grad], lr=3e-3)
+    window = Window(5, 32, 45, 64, "cpu")
+    obs = torch.randn(5, 32, 235)
+    window.obs[:] = obs[..., 3:48]
+    window.label[:] = torch.stack([student.target(o, o) for o in obs])
+    losses = [update(student, optimizer, window, student.initial_state(32)) for _ in range(60)]
+    assert losses[-1] < 0.8 * losses[0]
+    assert all(torch.equal(a, b) for a, b in zip(before, teacher.parameters(), strict=True))
+
+
+def test_adapted_teacher_checkpoint_roundtrip(tmp_path):
+    _, student = _adapted()
+    path, obs = tmp_path / "rma.pt", torch.randn(3, 45)
+    torch.save({"model_state_dict": student.state_dict()}, path)
+    policy = load_policy(str(path))
+    with torch.no_grad():
+        expected = student.step(obs, student.initial_state(3))[0].clamp(-ACTION_LIMIT, ACTION_LIMIT)
+        assert policy.group == "student" and torch.allclose(policy({"student": obs}), expected)

@@ -44,6 +44,37 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, flo
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
+def ridge_probe(
+    x: torch.Tensor, y: torch.Tensor, test: torch.Tensor, penalties=(1e-4, 1e-3, 1e-2, 1e-1, 1.0)
+) -> torch.Tensor:
+    """How well a linear readout of ``x`` (n, features) predicts ``y`` (n, targets): R2 per target.
+
+    Fitted on rows where ``test`` is false and scored on rows where it is true. 1 = perfect, 0 = no
+    better than the average, negative = worse. The penalty is chosen on a fifth of the fitting rows,
+    so the test rows play no part in it.
+    """
+    x, y = x.double(), y.double()
+    fit = ~test
+    mean, std = x[fit].mean(0), x[fit].std(0).clamp(min=1e-6)
+    x = torch.cat([(x - mean) / std, torch.ones_like(x[:, :1])], dim=1)
+
+    def solve(rows: torch.Tensor, penalty: float) -> torch.Tensor:
+        a = x[rows]
+        eye = torch.eye(a.shape[1], dtype=a.dtype, device=a.device)
+        eye[-1, -1] = 0.0  # never shrink the intercept
+        return torch.linalg.solve(a.T @ a + penalty * len(a) * eye, a.T @ y[rows])
+
+    def r2(rows: torch.Tensor, weights: torch.Tensor) -> torch.Tensor:
+        residual = (y[rows] - x[rows] @ weights).square().sum(0)
+        spread = (y[rows] - y[rows].mean(0)).square().sum(0)
+        return 1 - residual / spread.clamp(min=1e-12)
+
+    rows = fit.nonzero().squeeze(1)
+    cut = len(rows) - len(rows) // 5  # rows come in time order, so this holds out the latest ones
+    best = max(penalties, key=lambda p: r2(rows[cut:], solve(rows[:cut], p)).mean().item())
+    return r2(test.nonzero().squeeze(1), solve(rows, best)).float()
+
+
 def curriculum_ceiling(
     vel_y_max: float,
     resample_s: tuple[float, float],

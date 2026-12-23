@@ -6,6 +6,7 @@ whose states end up in the data:
 
     behaviour cloning   teacher drives: the student only sees states an expert reaches
     DAgger              student drives: it is labelled on the mistakes it actually makes
+    RMA                 student drives too, but learns the teacher's hidden input, not its action
 """
 
 from __future__ import annotations
@@ -16,10 +17,10 @@ from .student import Student
 
 
 def teacher_share(iteration: int, warmup: int, mode: str) -> float:
-    """Fraction of envs the teacher drives. BC: always all. DAgger: 1 -> 0 over ``warmup``."""
+    """Fraction of envs the teacher drives. BC: always all. DAgger and RMA: 1 -> 0 over ``warmup``."""
     if mode == "bc":
         return 1.0
-    if mode == "dagger":
+    if mode in ("dagger", "rma"):
         return max(0.0, 1.0 - iteration / warmup) if warmup > 0 else 0.0
     raise ValueError(f"unknown mode {mode!r}")
 
@@ -52,10 +53,10 @@ def update(
     num_envs, total, count = window.obs.shape[1], 0.0, 0
     for _ in range(epochs):
         for ids in torch.randperm(num_envs, device=window.obs.device).chunk(minibatches):
-            actions, _ = student.unroll(
+            predictions, _ = student.unroll(
                 window.obs[:, ids], window.start[:, ids], state[ids].detach()
             )
-            loss = torch.nn.functional.mse_loss(actions, window.label[:, ids])
+            loss = torch.nn.functional.mse_loss(predictions, window.label[:, ids])
             optimizer.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(student.parameters(), max_grad_norm)

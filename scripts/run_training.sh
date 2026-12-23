@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Detached training run that keeps the laptop awake and reports a hang instead of idling on it.
-#   scripts/run_training.sh NAME TASK [extra train.py args...]
+#   scripts/run_training.sh NAME TASK [extra train_rsl_rl.py args...]
+#   scripts/run_training.sh NAME distill --teacher CKPT [extra train_distill.py args...]
 # Console log: logs/console/NAME.log   Status: logs/console/NAME.status
 set -o pipefail  # not -u: activate_isaaclab.sh reads unset variables
 cd "$(dirname "$0")/.."
 name=$1; task=$2; shift 2
 log=logs/console/$name.log; status=logs/console/$name.status
 source ../activate_isaaclab.sh >/dev/null 2>&1
+if [ "$task" = distill ]; then cmd=(scripts/train_distill.py --name "$name")
+else cmd=(scripts/train_rsl_rl.py --task "$task" --headless --run_name "$name"); fi
 echo "running since $(date '+%F %T')" > "$status"
 systemd-inhibit --what=sleep:idle --who=isaaclab --why="training $name" \
-    python -u scripts/train_rsl_rl.py --task "$task" --headless --run_name "$name" "$@" > "$log" 2>&1 &
+    python -u "${cmd[@]}" "$@" > "$log" 2>&1 &
 pid=$!
 while kill -0 $pid 2>/dev/null; do
     sleep 20
