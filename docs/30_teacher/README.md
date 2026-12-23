@@ -1,6 +1,6 @@
 # The teacher: terrain, curriculum, randomization, asymmetric critic (Phase 2)
 
-> **Status, 2026-12-23: gate passed; one of two ablations finished.** Code: `tasks/rough/`,
+> **Status, 2026-12-23: gate passed; both ablations trained, second seeds queued.** Code: `tasks/rough/`,
 > `mdp/privileged.py`, `mdp/locomotion.py`. Every run has a row in `notes/experiment_log.md`.
 
 **What.** A Go2 that walks over stairs, slopes, bumps and obstacles. It is a *teacher*: it sees the ground
@@ -88,11 +88,19 @@ and v3's first 1500 iterations did not; the cap made no difference to v3's test 
 |---|---|---|---|---|
 | v3 at 1500 iterations | 66.8% | 8.8% | 90.5% | done |
 | No curriculum: random difficulty from the start | 31.5% | 0% (of 240) | 83.3% | done |
-| Symmetric critic: no extra information | – | – | – | training |
+| Symmetric critic: no extra information | 95.0% | 83.3% | 96.9% | done, one seed; second seed queued |
 
 **The curriculum pays off almost entirely on the way up.** Without it the robot climbs 81–100% of
 stairs up to 9.5 cm, 30% at 9.5–11 cm and none above 12.5 cm. On every other terrain it stays within 3 points of v3.
-One seed each, so the size of the gap is uncertain. This run was paused at iteration 800 and continued from the checkpoint.
+One seed each, so the size of the gap is
+uncertain, but it fell short of both runs that had a curriculum. This run was paused at iteration 800 and continued from the checkpoint.
+
+**The critic's extra information did not help here; the run without it did better.** That is the opposite of what I
+expected, and one pair of runs cannot say why. Both runs climbed the same curriculum, with the symmetric one about 300
+iterations ahead on up stairs by the end. Success on tall stairs rises steeply at that stage (v3 went from 8.8% to 76.7%
+between iterations 1500 and 2400), so a modest lead turns into a large gap. The runs also differ in the action cap, which
+only the ablations had. A second seed of both, each with the cap, is queued. Until then, the only safe reading is that this
+project has no evidence that a privileged critic helps.
 
 ## Limits
 
