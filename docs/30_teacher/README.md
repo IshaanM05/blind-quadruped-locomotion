@@ -1,6 +1,6 @@
 # The teacher: terrain, curriculum, randomization, asymmetric critic (Phase 2)
 
-> **Status, 2026-12-23: gate passed; ablations not finished yet.** Code: `tasks/rough/`,
+> **Status, 2026-12-23: gate passed; one of two ablations finished.** Code: `tasks/rough/`,
 > `mdp/privileged.py`, `mdp/locomotion.py`. Every run has a row in `notes/experiment_log.md`.
 
 **What.** A Go2 that walks over stairs, slopes, bumps and obstacles. It is a *teacher*: it sees the ground
@@ -84,11 +84,15 @@ covers less than half the distance it was told to moves down. One that beats the
 Both use v3's setup for 1500 iterations and are compared with v3 at 1500. The ablation runs have the action cap
 and v3's first 1500 iterations did not; the cap made no difference to v3's test scores.
 
-| | Up 15.5–20 cm | All terrain | Status |
-|---|---|---|---|
-| v3 at 1500 iterations | 8.8% | 90.5% | done |
-| No curriculum: random difficulty from the start | – | – | training |
-| Symmetric critic: no extra information | – | – | queued |
+| | Up stairs, all heights | Up 15.5–20 cm | All terrain | Status |
+|---|---|---|---|---|
+| v3 at 1500 iterations | 66.8% | 8.8% | 90.5% | done |
+| No curriculum: random difficulty from the start | 31.5% | 0% (of 240) | 83.3% | done |
+| Symmetric critic: no extra information | – | – | – | training |
+
+**The curriculum pays off almost entirely on the way up.** Without it the robot climbs 81–100% of
+stairs up to 9.5 cm, 30% at 9.5–11 cm and none above 12.5 cm. On every other terrain it stays within 3 points of v3.
+One seed each, so the size of the gap is uncertain. This run was paused at iteration 800 and continued from the checkpoint.
 
 ## Limits
 
