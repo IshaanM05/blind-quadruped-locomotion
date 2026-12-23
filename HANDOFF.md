@@ -8,21 +8,24 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 
 - **Phases 0, 0.5, 1**: done. Phase 1's logged "eval" errors used a wrong metric (see the correction
   at the top of the experiment log); re-measuring them is on the list below.
-- **Phase 2, rough-terrain teacher: gate NOT passed yet.** The September teacher ("v1") was logged as
-  a pass. That was wrong. Going up 15.5-20 cm stairs it succeeds 6.7% of the time; stock gets 0.8%.
-  - Cause found: Phase 1's command config made robots walk in circles, so the terrain curriculum could
-    not rise above about level 2.9 even for a perfect walker. Fixed in `RoughCommandsCfg`.
-  - Teacher v2 (only that fix changed) was worse: it learned to crawl with its trunk 9 cm off the ground,
-    which earns the speed reward but cannot climb. Up stairs, all heights: 1.4%.
-  - Teacher v3 (v2 plus the `low_body` penalty) walks upright and is the best policy so far: 90.5% overall,
-    66.8% up stairs of all heights, but 8.8% up 15.5-20 cm stairs. It was still improving at iteration
-    1499, so it is being continued to 3000 as `teacher_v3_ext`. Check `logs/console/teacher_v3_ext.status`.
+- **Phase 2, rough-terrain teacher: gate passed on 2026-12-23** by teacher v3 at iteration 2400. On terrain
+  it had never been tested on it climbs 15.5-20 cm stairs 69.6% of the time (n=240) and succeeds in 96.8% of
+  all trials (n=4000). The tallest steps (18.5-20 cm) are the weak spot at 54%. How it got there:
+  - v1 (September) was logged as a pass by mistake. Its commands made robots walk in circles, which capped
+    the terrain curriculum. Fixed in `RoughCommandsCfg`.
+  - v2 (that fix only) learned to crawl. v3 adds the `low_body` penalty and walks upright.
+  - v3 needed more than 1500 iterations: 8.8% on the tall up stairs at 1499, 76.7% at 2400 (usual terrain).
+  - That run crashed at about 2445 because actions were unbounded. `ACTION_LIMIT` now caps them everywhere.
+  - Running now, in one queue: v3 from 2400 to 3000 (`teacher_v3_ext2`), then both ablations
+    (`ablation_no_curriculum`, `ablation_symmetric_critic`). Check `logs/console/*.status`; test results go
+    to `results/terrain_eval_<name>_nominal.json`.
 - **Phase 3, distillation**: code written and tested (`algorithms/distill/`, `scripts/train_distill.py`),
-  no real run yet. It needs a teacher worth copying first.
+  no real run yet. It now has a teacher worth copying.
 
 ## Next steps, in order
 
-1. Evaluate `teacher_v3_ext` on the gate (`eval_terrain.py`), at several checkpoints: the last is not always the best.
+1. Choose the teacher: v3 at 2400 or a later checkpoint from `teacher_v3_ext2`. Confirm the choice on fresh terrain
+   (`--terrain-seed`), because picking the best of several checkpoints on one terrain flatters it.
 2. Ablations on v3's config: `-NoCurriculum-v0` and `-SymmetricCritic-v0`, 1500 iterations each, compared with v3
    at iteration 1499 (not with the longer run).
 3. `eval_push.py` for all policies; videos per terrain type; fill in `docs/30_teacher/README.md`.
@@ -43,7 +46,8 @@ python -u scripts/eval_push.py --policy NAME=CKPT --out results/Y.json    # surv
 python -u scripts/train_distill.py --teacher CKPT --name NAME             # Phase 3
 ```
 
-Checkpoints: v3 `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_05-19-34_teacher_v3/model_1499.pt`; v1
+Checkpoints: **v3 at 2400** `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_07-39-18_teacher_v3_ext/model_2400.pt`;
+v3 at 1499 `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_05-19-34_teacher_v3/model_1499.pt`; v1
 `logs/rsl_rl/quadruped_distill_rough_go2/2026-09-22_10-54-27/model_1900.pt`; stock
 `../IsaacLab/logs/rsl_rl/unitree_go2_rough/2026-09-20_10-26-29/model_1499.pt`.
 
@@ -59,7 +63,9 @@ Checkpoints: v3 `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_05-19-34_tea
 - 4096 envs on rough terrain need `gpu_max_rigid_patch_count = 10 * 2**15`, or PhysX drops contacts.
 - One run hung in September (process alive, GPU idle). Cause unknown. `run_training.sh` now blocks
   sleep and kills a run that prints nothing for 10 minutes.
-- `--resume`: `max_iterations` counts *additional* iterations, checkpoints go to a new folder, and
+- The error "normal expects all elements of std >= 0" was not about the noise. Look back in the log for the first
+  jump in value loss and the reward term that jumped with it.
+- `--resume` takes no value; `max_iterations` counts *additional* iterations, checkpoints go to a new folder, and
   terrain levels restart from random.
 - A 1500-iteration rough run takes 2.3-2.8 h on the RTX 4080 Laptop.
 

@@ -42,6 +42,7 @@ import quadruped_distill.tasks  # noqa: E402,F401  (registers the gym IDs)
 import torch  # noqa: E402
 from isaaclab_tasks.utils import parse_env_cfg  # noqa: E402
 from quadruped_distill.algorithms.distill import (  # noqa: E402
+    ACTION_LIMIT,
     Student,
     Window,
     load_policy,
@@ -105,7 +106,9 @@ def main() -> None:
                 )
                 action, state = student.step(window.obs[t], state * (~start).unsqueeze(-1))
                 obs, _, terminated, truncated, _ = env.step(
-                    torch.where(teacher_drives.unsqueeze(-1), window.label[t], action)
+                    torch.where(teacher_drives.unsqueeze(-1), window.label[t], action).clamp(
+                        -ACTION_LIMIT, ACTION_LIMIT
+                    )
                 )
                 start = terminated | truncated
                 falls += int(terminated.sum())

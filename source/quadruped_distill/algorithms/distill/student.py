@@ -11,6 +11,11 @@ import torch.nn as nn
 
 STUDENT_OBS_DIM = 45  # teacher's 235 minus the height scan (187) and base linear velocity (3)
 
+# Policies see their own last action. Without a limit that loop can run away: teacher v3's first
+# continuation went from normal actions to infinity within 15 iterations. Walking policies exceed 10
+# in about 1 action in 10,000.
+ACTION_LIMIT = 10.0
+
 
 class _Memory(nn.Module):
     def __init__(self, obs_dim: int, hidden: int):
@@ -78,7 +83,7 @@ class Policy:
         if self.state is None:
             self.state = self.net.initial_state(x.shape[0], self.device)
         action, self.state = self.net.step(x, self.state)
-        return action
+        return action.clamp(-ACTION_LIMIT, ACTION_LIMIT)
 
 
 def load_policy(checkpoint: str, device: torch.device | str = "cpu") -> Policy:

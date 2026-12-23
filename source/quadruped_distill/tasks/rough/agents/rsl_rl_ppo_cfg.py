@@ -10,6 +10,8 @@ from isaaclab_rl.rsl_rl import (
     RslRlPpoAlgorithmCfg,
 )
 
+from quadruped_distill.algorithms.distill import ACTION_LIMIT
+
 
 @configclass
 class RoughGo2PPORunnerCfg(RslRlOnPolicyRunnerCfg):
@@ -18,6 +20,7 @@ class RoughGo2PPORunnerCfg(RslRlOnPolicyRunnerCfg):
     save_interval = 50
     experiment_name = "quadruped_distill_rough_go2"
     empirical_normalization = False
+    clip_actions = ACTION_LIMIT
     policy = RslRlPpoActorCriticCfg(
         init_noise_std=1.0,
         actor_hidden_dims=[512, 256, 128],

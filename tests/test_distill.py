@@ -1,5 +1,13 @@
 import torch
-from quadruped_distill.algorithms.distill import Student, Window, load_policy, teacher_share, update
+from quadruped_distill.algorithms.distill import (
+    ACTION_LIMIT,
+    Policy,
+    Student,
+    Window,
+    load_policy,
+    teacher_share,
+    update,
+)
 
 
 def _rollout(student, obs, starts):
@@ -86,3 +94,11 @@ def test_checkpoint_roundtrip_selects_the_right_observations(tmp_path):
             policy(obs)
             policy.reset(torch.tensor([True, True, True]))
             assert torch.allclose(policy(obs), first)
+
+
+def test_policy_cannot_feed_itself_runaway_actions():
+    net = Student(obs_dim=45, act_dim=12, hidden=0)
+    with torch.no_grad():
+        net.actor[-1].bias.fill_(1e6)
+    action = Policy(net, "cpu")({"student": torch.zeros(3, 45)})
+    assert action.abs().max() == ACTION_LIMIT
