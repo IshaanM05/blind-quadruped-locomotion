@@ -67,7 +67,9 @@ domain randomization, followed by DAgger distillation into a recurrent blind stu
 | PPO @ CartPole-v1 (3 seeds, 150k steps) | **500.0 ± 0.0** | ✓ Phase 0 complete |
 | PPO @ Pendulum-v1 (3 seeds, 400k steps) | **−198.9 ± 16.0** | ✓ Phase 0 complete |
 | Go2 flat velocity tracking error | _target < 0.2 m/s_ | Phase 1 trained; being re-measured (earlier figure used a wrong metric) |
-| Teacher: success going up 15.5–20 cm stairs | 6.7% (n=120), stock Isaac Lab policy 0.8% | Phase 2 gate not met; retraining with a fixed curriculum |
+| Teacher v3: success going up 15.5–20 cm stairs | 8.8% (n=240), stock Isaac Lab policy 1.3% | Phase 2 gate not met; training continues |
+| Teacher v3: success over all test terrain | 90.5% (n=4000), stock 83.7% | 1 training seed each |
+| Teacher v3: survives a 3 m/s push from a random direction | 92.2% (n=512), stock 68.6% | 1 training seed each |
 | Student vs teacher on held-out terrain | _Phase 3_ | — |
 
 ## Quickstart

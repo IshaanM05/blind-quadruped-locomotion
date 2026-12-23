@@ -1,4 +1,4 @@
-"""Push robustness: how hard a sideways shove can each policy take and stay on its feet?
+"""Push robustness: how hard a shove can each policy take and stay on its feet?
 
 Flat ground, nominal physics, walking straight at 0.5-1.0 m/s. After 2 s every robot's velocity is
 changed instantly by a fixed amount in a random horizontal direction; it survives if its trunk does
