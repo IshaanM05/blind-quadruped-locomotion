@@ -1,31 +1,100 @@
 # The teacher: terrain, curriculum, randomization, asymmetric critic (Phase 2)
 
-> **Status: outline.** Filled during Phase 2. This trains the **privileged teacher** that Phase 3 distills.
+> **Status, 2026-12-23: gate passed; both ablations still training.** Code: `tasks/rough/`,
+> `mdp/privileged.py`, `mdp/locomotion.py`. Every run has a row in `notes/experiment_log.md`.
 
-**What.** The same Go2 crossing stairs, slopes, and rough ground — trained with an automatic
-terrain curriculum and randomized physics — using *privileged* information a real robot lacks.
+**What.** A Go2 that walks over stairs, slopes, bumps and obstacles. It is a *teacher*: it sees the ground
+through a height scan that a real, blind robot would not have. Phase 3 trains a student without that
+sense to copy it.
 
-**Why it exists.** Hard terrain is unlearnable from scratch (every episode dies in 2 s before
-exploration finds stair-climbing). A curriculum grows difficulty with competence. Domain
-randomization makes the policy robust. The height-scanner gives the teacher terrain knowledge it
-will later have to *infer* without — this gap is the whole point of the teacher/student split.
+**Result.** After 3000 iterations, teacher v3 climbs 15.5–20 cm stairs 92.9% of the time and succeeds in
+98.6% of all trials. Isaac Lab's stock policy gets 1.3% and 83.7% on the same test.
 
-## Components (each expanded with code + a learning-curve plot)
-- **Procedural terrain:** `TerrainGenerator` grid — rows = difficulty, cols = type (pyramid
-  stairs ↑/↓, slopes 5–25°, random rough 2–10 cm, discrete obstacles).
-- **Height-scanner `RayCaster`:** ~187 downward rays around the base → terrain height. *Privileged.*
-- **Terrain curriculum (self-written):** walked far enough → promote a level; barely moved →
-  demote; beat the top → re-randomize. Log **mean terrain level** (the satisfying rising curve).
-- **Domain randomization (events):** friction, base mass, motor strength, external pushes,
-  per-step observation noise — modes `startup` / `reset` / `interval`.
-- **Asymmetric actor-critic:** a `"critic"` obs group with privileged state (true base velocity,
-  friction, contacts) → better value estimates → lower-variance advantages → faster learning.
+![Success going up stairs, by step height](stairs_by_height.png)
 
-## Ablations (keep the curves)
-curriculum vs none · symmetric vs asymmetric critic · randomization on/off.
+*80 trials per point, so a point can be off by about 10 percentage points. Each line is one training run.*
 
-## Will answer
-1. Why does training directly on hard terrain fail, and how does the curriculum fix exploration?
-2. Domain randomization as "training on a distribution of MDPs" — and the robustness↔performance trade-off.
-3. Why can the critic use information the actor can't? (PPO discards the critic at deploy time.)
-4. What makes the height-scan "privileged," and why deliberately build a policy that depends on it?
+## How it is tested
+
+`scripts/eval_terrain.py` puts 4000 robots on terrain not used in training: 5 types, 10 difficulty levels, 80
+robots per combination. Each is told to walk straight ahead at 0.5–1.0 m/s. It succeeds if it gets 3.5 m
+from its start within 12 s without its trunk touching the ground. Every policy gets the same terrain,
+commands and physics.
+
+| | v3, 3000 it. | v3, 1500 it. | v2, 1500 it. | v1, 1900 it. | Stock, 1500 it. |
+|---|---|---|---|---|---|
+| Up 15.5–20 cm stairs (n=240) | **92.9%** | 8.8% | 0% | 5.0% | 1.3% |
+| Down 15.5–20 cm stairs (n=240) | **96.7%** | 82.1% | 86.7% | 90.8% | 96.3% |
+| All terrain (n=4000) | **98.6%** | 90.5% | 56.0% | 89.2% | 83.7% |
+| Velocity error (m/s) | **0.116** | 0.163 | 0.311 | 0.155 | 0.194 |
+
+The 3000-iteration checkpoint was the best of nine tested on this terrain, which flatters it a little. Checkpoint
+2400, repeated on fresh terrain, dropped from 76.7% to 69.6% on the tall up stairs. The same check on the
+final checkpoint is queued.
+
+## Four things that went wrong, and what each one taught
+
+**1. A wrong metric passed a teacher that could not climb.** v1 was accepted in September on a "tracking error"
+of 0.123 m/s. That number averaged a running per-episode sum, so it was not an error in m/s, and nobody
+had tested stairs separately. *Lesson: test the claim itself, here "climbs stairs", per terrain type.*
+
+**2. The commands capped the curriculum.** The curriculum moves a robot to harder terrain when it gets far
+enough from its start. v1 used Phase 1's commands, with random turning, so even a perfect walker went in
+circles and was rarely promoted. Simulating that perfect walker (`evaluation.curriculum_ceiling`) gives a
+mean level of 2.9 out of 9, against 5.8 with the heading commands used now. *Lesson: work out the best
+possible score before reading a curve.*
+
+**3. The robot learned to crawl.** With better commands, v2 shuffled along with its trunk 9 cm off the ground. That
+earns the speed reward on easy ground but climbs almost no stairs (1.4% over all heights). Its *mean* terrain level still rose to
+4.07, because slopes and down stairs carried the average. v3 adds one penalty, `low_body`, for a trunk below
+28 cm. It is one-sided, so the policy still chooses its own posture. *Lesson: log the level per terrain type.*
+
+**4. The policy fed on its own output.** v3's first long run crashed at about iteration 2445. The policy sees its
+own last action, and nothing limited how large an action could be. The numbers went from normal to infinity
+within 15 iterations. Actions are now capped at 10, which walking exceeds about once in 10,000 actions.
+*Lesson: the error message named the action noise, but the first thing to jump was the value loss.*
+
+## The curriculum at work
+
+![Terrain level by type during training](levels_by_terrain.png)
+
+*Continuing a run places robots back at random levels, which causes the two resets. The dashed line is a
+simulated perfect walker under our commands.*
+
+Robots start at random levels between 0 and 5. A robot that walks more than half a tile moves up. One that
+covers less than half the distance it was told to moves down. One that beats the top level is sent to a random one.
+
+- **Slopes and obstacles** are learned within about 600 iterations.
+- **Up stairs** falls almost to zero first, then climbs for the next 2000 iterations. At iteration 1500 it was
+  still rising steadily. Stopping there would have given 8.8% on the tall stairs instead of 92.9%.
+
+## What the policy learns from
+
+- **Terrain** (`ROUGH_TERRAIN_CFG`): five types in equal shares. Stairs up and down with 5–20 cm steps, random
+  bumps of 2–10 cm, slopes of 5–25°, and obstacles of 5–15 cm.
+- **Height scan**: 187 downward rays around the robot. The actor gets it with noise. It is what the student loses.
+- **Randomized physics**: friction, trunk mass (−1 to +3 kg), motor gains (±20%), a push of up to 1 m/s per
+  axis every 10–15 s, and sensor noise. Training on many versions of the physics makes one policy work across all
+  of them, usually at some cost in the ideal case.
+- **Asymmetric critic**: the critic also sees noiseless state, true friction, the last push and foot contacts. This is
+  allowed because the critic only helps estimate how good a state is during training. Only the actor is deployed.
+
+## Ablations
+
+Both use v3's setup for 1500 iterations and are compared with v3 at 1500. The ablation runs have the action cap
+and v3's first 1500 iterations did not; the cap made no difference to v3's test scores.
+
+| | Up 15.5–20 cm | All terrain | Status |
+|---|---|---|---|
+| v3 at 1500 iterations | 8.8% | 90.5% | done |
+| No curriculum: random difficulty from the start | – | – | training |
+| Symmetric critic: no extra information | – | – | queued |
+
+## Limits
+
+- One training seed per policy. How soon a run stops crouching varies a lot between runs, so differences between
+  versions are partly luck.
+- v3 trained for longer than v1, v2 and stock.
+- Hard pushes: v3 survived a 3 m/s push 92.2% of the time at iteration 1499 and 85.5% at 2400. The final
+  checkpoint's push test is queued.
+- Everything here is simulation.

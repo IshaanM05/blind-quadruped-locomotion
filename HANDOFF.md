@@ -8,29 +8,22 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 
 - **Phases 0, 0.5, 1**: done. Phase 1's logged "eval" errors used a wrong metric (see the correction
   at the top of the experiment log); re-measuring them is on the list below.
-- **Phase 2, rough-terrain teacher: gate passed on 2026-12-23** by teacher v3 at iteration 2400. On terrain
-  it had never been tested on it climbs 15.5-20 cm stairs 69.6% of the time (n=240) and succeeds in 96.8% of
-  all trials (n=4000). The tallest steps (18.5-20 cm) are the weak spot at 54%. How it got there:
-  - v1 (September) was logged as a pass by mistake. Its commands made robots walk in circles, which capped
-    the terrain curriculum. Fixed in `RoughCommandsCfg`.
-  - v2 (that fix only) learned to crawl. v3 adds the `low_body` penalty and walks upright.
-  - v3 needed more than 1500 iterations: 8.8% on the tall up stairs at 1499, 76.7% at 2400 (usual terrain).
-  - That run crashed at about 2445 because actions were unbounded. `ACTION_LIMIT` now caps them everywhere.
-  - Running now, in one queue: v3 from 2400 to 3000 (`teacher_v3_ext2`), then both ablations
-    (`ablation_no_curriculum`, `ablation_symmetric_critic`). Check `logs/console/*.status`; test results go
-    to `results/terrain_eval_<name>_nominal.json`.
+- **Phase 2, rough-terrain teacher: gate passed on 2026-12-23.** Teacher v3 at 3000 iterations climbs 15.5-20 cm
+  stairs 92.9% of the time and succeeds in 98.6% of all trials (stock: 1.3% and 83.7%). The full story, figures
+  and limits are in `docs/30_teacher/README.md`.
+  - Running now: `ablation_no_curriculum`, then `ablation_symmetric_critic`. Check `logs/console/*.status`; results
+    go to `results/terrain_eval_<name>_nominal.json`.
+  - Queued after them: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes
+    (`push_eval_final.json`), the Phase 1 flat policy re-measured, and videos in `media/`.
 - **Phase 3, distillation**: code written and tested (`algorithms/distill/`, `scripts/train_distill.py`),
   no real run yet. It now has a teacher worth copying.
 
 ## Next steps, in order
 
-1. Choose the teacher: v3 at 2400 or a later checkpoint from `teacher_v3_ext2`. Confirm the choice on fresh terrain
-   (`--terrain-seed`), because picking the best of several checkpoints on one terrain flatters it.
-2. Ablations on v3's config: `-NoCurriculum-v0` and `-SymmetricCritic-v0`, 1500 iterations each, compared with v3
-   at iteration 1499 (not with the longer run).
-3. `eval_push.py` for all policies; videos per terrain type; fill in `docs/30_teacher/README.md`.
-4. Re-measure the Phase 1 flat policy with the corrected `play_policy.py`.
-5. Phase 3, in this agreed order: DAgger GRU student, behaviour cloning, no-memory student, blind RL
+1. Fill the ablation table, the fresh-terrain result and the push figure into `docs/30_teacher/README.md`
+   (`python scripts/plot_teacher.py --export-curves` redraws the figures).
+2. Correct the Phase 1 numbers with the re-measured flat policy.
+3. Phase 3, in this agreed order: DAgger GRU student, behaviour cloning, no-memory student, blind RL
    (`-Blind-v0`, `-BlindGRU-v0`); then an RMA-style adaptation module; then a state-space or attention
    student against the GRU; MuJoCo sim-to-sim last.
 
@@ -46,7 +39,7 @@ python -u scripts/eval_push.py --policy NAME=CKPT --out results/Y.json    # surv
 python -u scripts/train_distill.py --teacher CKPT --name NAME             # Phase 3
 ```
 
-Checkpoints: **v3 at 2400** `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_07-39-18_teacher_v3_ext/model_2400.pt`;
+Checkpoints: **teacher v3** `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_09-17-15_teacher_v3_ext2/model_2999.pt`;
 v3 at 1499 `logs/rsl_rl/quadruped_distill_rough_go2/2026-12-23_05-19-34_teacher_v3/model_1499.pt`; v1
 `logs/rsl_rl/quadruped_distill_rough_go2/2026-09-22_10-54-27/model_1900.pt`; stock
 `../IsaacLab/logs/rsl_rl/unitree_go2_rough/2026-09-20_10-26-29/model_1499.pt`.
