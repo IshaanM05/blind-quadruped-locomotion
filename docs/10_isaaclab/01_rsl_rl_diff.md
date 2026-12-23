@@ -33,7 +33,7 @@ the closed-form diagonal-Gaussian KL:
 ```python
 kl = torch.sum(
     torch.log(sigma_new / sigma_old + 1e-5)
-    + (sigma_old**2 + (mu_old - mu_new)**2) / (2 * sigma_new**2)
+    + (sigma_old**2 + (mu_old - mu_new) ** 2) / (2 * sigma_new**2)
     - 0.5,
     axis=-1,
 )
@@ -43,9 +43,9 @@ then adjusts the learning rate multiplicatively based on how far that KL is from
 
 ```python
 if kl_mean > desired_kl * 2.0:
-    learning_rate = max(1e-5, learning_rate / 1.5)   # moved too far — shrink LR
+    learning_rate = max(1e-5, learning_rate / 1.5)  # moved too far — shrink LR
 elif kl_mean < desired_kl / 2.0:
-    learning_rate = min(1e-2, learning_rate * 1.5)   # barely moved — grow LR
+    learning_rate = min(1e-2, learning_rate * 1.5)  # barely moved — grow LR
 ```
 
 **Why this matters more than it looks:** a fixed anneal schedule doesn't know the difference

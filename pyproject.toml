@@ -14,7 +14,8 @@ authors = [{ name = "Ishaan Mondal", email = "ishaanmondal2005@gmail.com" }]
 dependencies = ["gymnasium>=1.0", "numpy", "tensorboard"]
 
 [project.optional-dependencies]
-dev = ["ruff", "pytest"]
+# ruff is pinned: newer versions format more file types, so an unpinned CI disagrees with a local check.
+dev = ["ruff==0.15.20", "pytest"]
 
 [tool.setuptools.packages.find]
 where = ["source"]
