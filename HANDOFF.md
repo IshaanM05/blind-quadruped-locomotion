@@ -11,13 +11,12 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 - **Phase 2, rough-terrain teacher: gate passed on 2026-12-23.** Teacher v3 at 3000 iterations climbs 15.5-20 cm
   stairs 92.9% of the time and succeeds in 98.6% of all trials (stock: 1.3% and 83.7%). The full story, figures
   and limits are in `docs/30_teacher/README.md`.
-  - Paused on 2026-12-23 at 11:20, nothing is running: `ablation_no_curriculum` has checkpoint 800 of 1500;
-    `ablation_symmetric_critic` has not started. The local script `study/prep/paused_queue/resume.sh` continues both
-    (command in its header) and tests each into `results/terrain_eval_<name>_nominal.json`.
-  - The same script then runs: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes
-    (`push_eval_final.json`), the Phase 1 flat policy re-measured, and videos in `media/`.
-- **Phase 3, distillation**: code written and tested (`algorithms/distill/`, `scripts/train_distill.py`),
-  no real run yet. It now has a teacher worth copying.
+  - Running since 15:20 on 2026-12-23: `ablation_no_curriculum` (from checkpoint 800), then `ablation_symmetric_critic`,
+    then the final tests: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes (`push_eval_final.json`),
+    the Phase 1 flat policy re-measured, and videos in `media/`. Progress: `logs/console/resume_queue.log`.
+- **Phase 3, distillation**: code written and tested for all students, plus a probe of what their memory holds. Design:
+  `docs/40_distillation/README.md`. The seven runs start by themselves after the Phase 2 queue; progress in
+  `logs/console/phase3_queue.log`. Restarting `study/prep/paused_queue/phase3.sh` (local) skips finished runs.
 
 ## Next steps, in order
 
