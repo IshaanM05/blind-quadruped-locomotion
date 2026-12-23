@@ -14,10 +14,13 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
   82.9% of the time against the teacher's 92.9% on the same terrain, but survives a 3 m/s push only 41.6% of the time against
   87.3%. The student that only watched the teacher (`bc_gru`) fails: 23.8% over all terrain.
   - **Without memory (`dagger_mlp`) it climbs about as well**: 80.0%, within the error bars. Memory helps with speed error
-    (0.128 against 0.155 m/s) and pushes (90.2 against 80.9% at 2 m/s). First memory probe agrees: it holds the robot's
-    speed, not a map, as far as a linear readout can tell.
-  - Still to come: network readout and who-drives test, `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, one
-    fresh-terrain test of all students (quote those numbers), then the two second seeds.
+    (0.128 against 0.155 m/s) and pushes (90.2 against 80.9% at 2 m/s). The memory probe agrees: it holds the robot's
+    speed, and neither a linear nor a network readout finds a map.
+  - **This disagrees with Lee et al. 2020 and Siekmann et al. 2021** (memory helps with steps). Suspected reason: our
+    students see their own last action. Being tested by `dagger_*_nolast` (last action hidden), `dagger_*_seed43`, and
+    4000 robots on tall stairs (`eval_terrain.py --tall-up-stairs`). Do not claim it before those are in.
+  - Order: `blind_mlp`, the two `nolast`, the two `seed43`, `rma_gru`, `dagger_ssm`, `blind_gru`, fresh-terrain test of
+    all students (quote those numbers), tall-stairs test, then the two second seeds for the critic ablation.
   - Progress: `logs/console/phase3_queue.log`. Restarting `study/prep/paused_queue/phase3.sh` (local) skips finished
     runs. Design: `docs/40_distillation/README.md`.
 

@@ -14,6 +14,10 @@ Protocol, identical for every policy:
 "nominal" fixes friction at 0.8/0.6 with no pushes, noise, or mass/gain changes.
 "randomized" keeps the training randomization on.
 
+``--tall-up-stairs`` puts every robot on up stairs of 15.5-20 cm instead (levels 7-9, 12 tiles), for
+differences too small for the 240 robots the full grid has there. It also reports each tile, because
+robots on one tile meet the same steps.
+
     python -u scripts/eval_terrain.py --policy teacher=/path/a.pt --policy stock=/path/b.pt \
         --out results/terrain_eval.json
 """
@@ -34,6 +38,7 @@ parser.add_argument(
 )
 parser.add_argument("--rounds", type=int, default=2)
 parser.add_argument("--terrain-seed", type=int, default=2026)
+parser.add_argument("--tall-up-stairs", action="store_true")
 parser.add_argument("--sim-device", default="cuda", help="cpu is only for smoke tests")
 parser.add_argument("--out", type=Path)
 args = parser.parse_args()
@@ -108,9 +113,15 @@ def main() -> None:
     names = list(gen.sub_terrains)
     rows, cols = gen.num_rows, gen.num_cols
     ids = torch.arange(env.num_envs, device=env.device)
-    spread_over_terrain(env, ids % rows, (ids // rows) % cols)
+    if args.tall_up_stairs:
+        per_type = cols // len(names)
+        first = names.index("pyramid_stairs_inv") * per_type
+        spread_over_terrain(env, 7 + ids % 3, first + (ids // 3) % per_type)
+    else:
+        spread_over_terrain(env, ids % rows, (ids // rows) % cols)
     level = terrain.terrain_levels.repeat(args.rounds)
-    kind = (terrain.terrain_types // (cols // len(names))).repeat(args.rounds)
+    column = terrain.terrain_types.repeat(args.rounds)
+    kind = column // (cols // len(names))
 
     results = {
         "protocol": {
@@ -127,6 +138,26 @@ def main() -> None:
         with torch.inference_mode():
             parts = [run_round(env, policy, seed=100 + i) for i in range(args.rounds)]
         r = {k: torch.cat([p[k] for p in parts]) for k in parts[0]}
+        if args.tall_up_stairs:
+            gate = summarise(r, torch.ones_like(level, dtype=torch.bool))
+            tiles = [
+                {"level": lv, "column": c, **summarise(r, (level == lv) & (column == c))}
+                for lv in level.unique().tolist()
+                for c in column.unique().tolist()
+            ]
+            results["policies"][name] = {
+                "checkpoint": path,
+                "gate_pyramid_stairs_inv": gate,
+                "tiles": tiles,
+            }
+            print(
+                f"tall up stairs | {name:22s} n={gate['n']} success {gate['success']:.1%} "
+                f"[{gate['ci95'][0]:.1%}, {gate['ci95'][1]:.1%}]  fell {gate['fell']:.1%}  "
+                f"err_xy {gate['err_xy']:.3f} m/s  tiles "
+                + " ".join(f"{t['success']:.0%}" for t in tiles),
+                flush=True,
+            )
+            continue
         out = {
             "checkpoint": path,
             "overall": summarise(r, torch.ones_like(level, dtype=torch.bool)),

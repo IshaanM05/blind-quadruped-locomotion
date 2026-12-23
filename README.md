@@ -7,8 +7,8 @@ This repo reproduces the modern ETH legged-robotics recipe end to end and **docu
 component well enough to explain it from scratch**. The `docs/` tree is a first-class part of
 the project: each concept is derived, then linked to the exact code that implements it.
 
-> Status (2026-12-23): **Phases 0–2 complete. Phase 3: three of seven blind students trained and
-> tested, the rest are training.** See the [results](#results) and
+> Status (2026-12-23): **Phases 0–2 complete. Phase 3: three of eleven blind students trained
+> and tested, the rest are training.** See the [results](#results) and
 > [`notes/experiment_log.md`](notes/experiment_log.md).
 
 ---
@@ -74,7 +74,9 @@ that hardly ever climbs tall stairs; [the Phase 2 report](docs/30_teacher/README
   about as well (80.0%, within the error bars), but tracks its speed worse and is knocked over more
   easily.
   Looking inside the memory agrees: it holds the robot's speed, and no terrain map that a linear
-  readout can find.
+  readout or a small network can find. Earlier papers found that memory *does* help with steps;
+  [runs to settle this](docs/40_distillation/README.md#does-climbing-need-memory-an-open-disagreement)
+  are under way.
 
 One training run each, and no fresh-terrain test yet. Details:
 [Phase 3 report](docs/40_distillation/README.md).

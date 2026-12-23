@@ -126,8 +126,30 @@ def memory_contents(name: str = "dagger_gru") -> None:
     save(fig, "memory_contents.png", OUT)
 
 
+def who_drives() -> None:
+    """How far each student is from the teacher's action, with the teacher and then itself driving."""
+    path = RESULTS / "student_drift.json"
+    if not path.exists():
+        raise FileNotFoundError(path.name)
+    drift = json.loads(path.read_text())
+    fig, ax = plt.subplots(figsize=(7.2, 4))
+    window = 10  # steps, 0.2 s
+    for name in ("bc_gru", "dagger_gru"):
+        label, color = LINES[name]
+        for driver, style in (("student", "-"), ("teacher", (0, (4, 2)))):
+            e = drift["policies"][name][driver]["error"]
+            y = [sum(e[i : i + window]) / window for i in range(len(e) - window + 1)]
+            x = [(i + window / 2) * drift["step_dt"] for i in range(len(y))]
+            ax.plot(x, y, color=color, ls=style, label=f"{label}, {driver} drives")
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter("{x:g}")
+    ax.set(xlabel="Time since the start (s)", ylabel="Distance from teacher's action\n(squared)")
+    heading(ax, "Copying well is not the same as walking well")
+    save(fig, "who_drives.png", OUT)
+
+
 if __name__ == "__main__":
-    for figure in (stairs, pushes, memory_contents):
+    for figure in (stairs, pushes, memory_contents, who_drives):
         try:
             figure()
         except FileNotFoundError as missing:

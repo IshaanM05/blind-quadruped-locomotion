@@ -5,6 +5,7 @@
     ... --mode rma        frozen teacher + a GRU that guesses what the teacher saw
     ... --memory ssm      linear state-space memory instead of the GRU
     ... --no-memory       plain MLP student: is the GRU doing real work?
+    ... --hide-last-action   the student cannot see what it just told its legs to do
 
 Writes logs/distill/<time>_<name>/ with student_*.pt, config.json and TensorBoard curves.
 """
@@ -26,6 +27,7 @@ parser.add_argument("--name", required=True)
 parser.add_argument("--mode", choices=["dagger", "bc", "rma"], default="dagger")
 parser.add_argument("--no-memory", action="store_true")
 parser.add_argument("--memory", choices=["gru", "ssm"], default="gru")
+parser.add_argument("--hide-last-action", action="store_true", help="not with --mode rma")
 parser.add_argument("--iterations", type=int, default=1000)
 parser.add_argument(
     "--warmup", type=int, default=100, help="iterations over which the teacher hands over (DAgger)"
@@ -39,6 +41,8 @@ parser.add_argument("--seed", type=int, default=42)
 parser.add_argument("--sim-device", default="cuda", help="cpu is only for smoke tests")
 parser.add_argument("--log-root", type=Path, default=Path("logs/distill"))
 args = parser.parse_args()
+if args.hide_last_action and args.mode == "rma":
+    parser.error("--hide-last-action needs a student that outputs actions")
 simulation_app = AppLauncher(headless=True, device=args.sim_device).app
 
 import gymnasium as gym  # noqa: E402
@@ -76,9 +80,13 @@ def main() -> None:
     if args.mode == "rma":
         student = AdaptedTeacher(obs_dim, copy.deepcopy(teacher.net.actor))
     elif args.no_memory:
-        student = Student(obs_dim, act_dim, 0, (512, 256, 128))
+        student = Student(
+            obs_dim, act_dim, 0, (512, 256, 128), hide_last_action=args.hide_last_action
+        )
     else:
-        student = Student(obs_dim, act_dim, kind=args.memory)
+        student = Student(
+            obs_dim, act_dim, kind=args.memory, hide_last_action=args.hide_last_action
+        )
     student.to(device)
     optimizer = torch.optim.Adam([p for p in student.parameters() if p.requires_grad], lr=args.lr)
     schedule = torch.optim.lr_scheduler.LinearLR(optimizer, 1.0, 0.1, args.iterations)

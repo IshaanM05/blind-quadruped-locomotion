@@ -64,6 +64,10 @@ class Student(nn.Module):
 
     ``kind="gru"`` feeds the MLP the memory alone, as rsl_rl does. ``kind="ssm"`` also feeds it the
     current observation, because a linear memory has no gates to let a reading straight through.
+
+    ``hide_last_action`` blanks the last ``act_dim`` numbers of the observation. Next to the joint
+    angles they show where a leg was sent but did not get, which may be how a student without
+    memory feels a step.
     """
 
     def __init__(
@@ -73,9 +77,15 @@ class Student(nn.Module):
         hidden: int = 256,
         mlp: tuple[int, ...] = (256, 128),
         kind: str = "gru",
+        hide_last_action: bool = False,
     ):
         super().__init__()
         self.obs_dim, self.hidden, self.kind = obs_dim, hidden, kind
+        visible = None  # saved with the weights, but only if something is hidden
+        if hide_last_action:
+            visible = torch.ones(obs_dim)
+            visible[-act_dim:] = 0
+        self.register_buffer("visible", visible)
         self.memory_a = _Memory(obs_dim, hidden, kind) if hidden else None
         sizes, layers = [hidden + (obs_dim if kind == "ssm" else 0) or obs_dim, *mlp], []
         for a, b in zip(sizes[:-1], sizes[1:], strict=True):
@@ -87,6 +97,8 @@ class Student(nn.Module):
 
     def predict(self, obs: torch.Tensor, state: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """What the loss compares with the teacher; for a plain student that is the action."""
+        if self.visible is not None:
+            obs = obs * self.visible
         if self.memory_a is None:
             return self.actor(obs), state
         out, new_state = self.memory_a.rnn(obs.unsqueeze(0), state.unsqueeze(0))
@@ -116,7 +128,7 @@ class Student(nn.Module):
         fell into the next robot's episode.
         """
         if self.memory_a is None:
-            return self.actor(obs), state
+            return self.predict(obs, state)
         predictions = []
         for t in range(obs.shape[0]):
             prediction, state = self.predict(obs[t], state * (~starts[t]).unsqueeze(-1))
@@ -183,7 +195,11 @@ class Policy:
 def load_policy(checkpoint: str, device: torch.device | str = "cpu") -> Policy:
     """Rebuild any of the project's actors from its weights; the critic is ignored."""
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)["model_state_dict"]
-    state = {k: v for k, v in state.items() if k.startswith(("actor.", "memory_a.", "teacher."))}
+    state = {
+        k: v
+        for k, v in state.items()
+        if k.startswith(("actor.", "memory_a.", "teacher.", "visible"))
+    }
     if not any(k.startswith("actor.") for k in state):
         raise ValueError(f"no 'actor.N.weight' entries in {checkpoint}")
 
@@ -207,6 +223,6 @@ def load_policy(checkpoint: str, device: torch.device | str = "cpu") -> Policy:
         teacher = Student(teacher_in, teacher_widths[-1], 0, tuple(teacher_widths[:-1])).actor
         net = AdaptedTeacher(obs_dim, teacher, hidden, tuple(widths[:-1]))
     else:
-        net = Student(obs_dim, widths[-1], hidden, tuple(widths[:-1]), kind)
+        net = Student(obs_dim, widths[-1], hidden, tuple(widths[:-1]), kind, "visible" in state)
     net.load_state_dict(state)
     return Policy(net, device)

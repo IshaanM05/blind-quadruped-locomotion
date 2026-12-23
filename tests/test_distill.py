@@ -162,3 +162,21 @@ def test_state_space_memory_forgets_at_its_set_rate():
     size = states[:, 0].unflatten(-1, (2, 4)).norm(dim=1)  # (T, oscillators)
     expected = torch.exp(-1.0 / torch.logspace(-1, 0, 4))  # one second = 50 steps later
     assert torch.allclose(size[50] / size[0], expected, rtol=1e-3)
+
+
+@pytest.mark.parametrize("hidden", [0, 16])
+def test_hidden_last_action_changes_nothing_and_survives_saving(hidden, tmp_path):
+    torch.manual_seed(0)
+    net = Student(45, 12, hidden, (32,), hide_last_action=True)
+    obs, starts = torch.randn(3, 5, 45), torch.zeros(3, 5, dtype=torch.bool)
+    other = obs.clone()
+    other[..., -12:] = torch.randn(3, 5, 12)
+    state = net.initial_state(5)
+    assert torch.equal(net.unroll(obs, starts, state)[0], net.unroll(other, starts, state)[0])
+    other[..., 0] += 1.0  # anything else still counts
+    assert not torch.equal(net.unroll(obs, starts, state)[0], net.unroll(other, starts, state)[0])
+
+    torch.save({"model_state_dict": net.state_dict()}, tmp_path / "s.pt")
+    policy = load_policy(str(tmp_path / "s.pt"))
+    expected = net.step(obs[0], state)[0].clamp(-ACTION_LIMIT, ACTION_LIMIT)
+    assert torch.equal(policy({"student": obs[0]}), expected)
