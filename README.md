@@ -55,7 +55,7 @@ advantage normalization. Correct **truncation vs termination** bootstrapping und
 GAE unit-tested against hand-computed trajectories; CI: ruff + pytest on every push (GitHub
 Actions, CPU-only — Phase 0 runs without Isaac Sim).
 
-**Phases 1–3 (Phase 1 complete, 2 in progress, 3 not yet trained)**
+**Phases 1–3 (1 and 2 complete, 3 in training)**
 
 Go2 flat locomotion training in Isaac Lab, followed by rough-terrain teacher with curriculum and
 domain randomization, followed by DAgger distillation into a recurrent blind student.
@@ -66,9 +66,9 @@ domain randomization, followed by DAgger distillation into a recurrent blind stu
 |---|---|---|
 | PPO @ CartPole-v1 (3 seeds, 150k steps) | **500.0 ± 0.0** | ✓ Phase 0 complete |
 | PPO @ Pendulum-v1 (3 seeds, 400k steps) | **−198.9 ± 16.0** | ✓ Phase 0 complete |
-| Go2 flat velocity tracking error | _target < 0.2 m/s_ | Phase 1 trained; being re-measured (earlier figure used a wrong metric) |
-| Teacher v3: success going up 15.5–20 cm stairs | 92.9% (n=240), stock Isaac Lab policy 1.3% | ✓ Phase 2 gate; best of nine checkpoints on this terrain |
-| Teacher v3: success over all test terrain | 98.6% (n=4000), stock 83.7% | v3 trained 3000 iterations, stock 1500; 1 seed each |
+| Go2 flat velocity tracking error | 0.058 m/s, 0.052 rad/s (target < 0.2 m/s) | ✓ Phase 1; 256 episodes, but 6.6% of robots fell within 20 s |
+| Teacher v3: success going up 15.5–20 cm stairs | 88.8% (n=240), stock Isaac Lab policy 0.8% | ✓ Phase 2 gate; terrain never used to pick the checkpoint |
+| Teacher v3: success over all test terrain | 98.2% (n=4000), stock 83.6% | v3 trained 3000 iterations, stock 1500; 1 seed each |
 | Student vs teacher on held-out terrain | _Phase 3_ | — |
 
 ## Quickstart

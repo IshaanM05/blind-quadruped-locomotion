@@ -137,7 +137,7 @@ def push_survival() -> None:
     ax.axvline(1.41, color=MUTED, lw=1.5, ls=(0, (6, 4)))
     ax.text(1.37, 6, "Hardest push\nin training: 1.41", ha="right", color=MUTED, fontsize=9)
     for label, policy, color in (
-        ("Teacher v3, 3000 iterations", v3, BLUE),
+        ("Teacher v3", v3, BLUE),
         ("Teacher v1", old["teacher_v1"], ORANGE),
         ("Isaac Lab stock", old["stock"], AQUA),
     ):

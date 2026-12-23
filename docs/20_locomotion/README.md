@@ -34,6 +34,8 @@ games the reward.
 > **Correction, 2026-12-23:** the "eval" errors here and in the ablation below averaged a running
 > per-episode sum, so they are not mean errors in m/s. Comparisons between rows of the same column
 > still hold, but each is one seed and 32 episodes, so treat differences of ~0.01 as noise.
+> Re-measured correctly, Stage C tracks to **0.058 m/s and 0.052 rad/s** up to the first fall (256 episodes of 20 s), and
+> 6.6% of robots fell. The gate (< 0.2 m/s) still passes. The falls had not been noticed before.
 
 ### Results so far (4096 envs, 500 iterations each; `notes/experiment_log.md` has the full rows)
 

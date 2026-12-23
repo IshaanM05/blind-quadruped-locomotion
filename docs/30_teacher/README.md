@@ -1,18 +1,19 @@
 # The teacher: terrain, curriculum, randomization, asymmetric critic (Phase 2)
 
-> **Status, 2026-12-23: gate passed; both ablations trained, second seeds queued.** Code: `tasks/rough/`,
+> **Status, 2026-12-23: done, except a second seed for the critic ablation (queued).** Code: `tasks/rough/`,
 > `mdp/privileged.py`, `mdp/locomotion.py`. Every run has a row in `notes/experiment_log.md`.
 
 **What.** A Go2 that walks over stairs, slopes, bumps and obstacles. It is a *teacher*: it sees the ground
 through a height scan that a real, blind robot would not have. Phase 3 trains a student without that
 sense to copy it.
 
-**Result.** After 3000 iterations, teacher v3 climbs 15.5–20 cm stairs 92.9% of the time and succeeds in
-98.6% of all trials. Isaac Lab's stock policy gets 1.3% and 83.7% on the same test.
+**Result.** On terrain it had never been tested on, teacher v3 (3000 iterations) climbs 15.5–20 cm stairs 88.8% of
+the time and succeeds in 98.2% of all trials. Isaac Lab's stock policy (1500 iterations) gets 0.8% and 83.6% there.
 
 ![Success going up stairs, by step height](stairs_by_height.png)
 
-*80 trials per point, so a point can be off by about 10 percentage points. Each line is one training run.*
+*The usual test terrain. 80 trials per point, so a point can be off by about 10 percentage points. Each line is one
+training run.*
 
 ## How it is tested
 
@@ -28,9 +29,27 @@ commands and physics.
 | All terrain (n=4000) | **98.6%** | 90.5% | 56.0% | 89.2% | 83.7% |
 | Velocity error (m/s) | **0.116** | 0.163 | 0.311 | 0.155 | 0.194 |
 
-The 3000-iteration checkpoint was the best of nine tested on this terrain, which flatters it a little. Checkpoint
-2400, repeated on fresh terrain, dropped from 76.7% to 69.6% on the tall up stairs. The same check on the
-final checkpoint is queued.
+The 3000-iteration checkpoint was the best of nine tested on this terrain, which flatters it. So the final version was
+tested once more on fresh terrain, with fixed physics and with the training randomization switched on:
+
+| Fresh terrain | v3, fixed physics | v3, randomized | Stock, fixed | Stock, randomized |
+|---|---|---|---|---|
+| Up 15.5–20 cm stairs (n=240) | **88.8%** (84–92) | **88.3%** (84–92) | 0.8% | 0% |
+| Up 18.5–20 cm stairs (n=80) | 82.5% | 77.5% | 0% | 0% |
+| Down 15.5–20 cm stairs (n=240) | 94.6% | 97.5% | 96.7% | 97.9% |
+| All terrain (n=4000) | **98.2%** | **98.3%** | 83.6% | 84.2% |
+
+Brackets are 95% intervals. These are the numbers to quote.
+
+## Pushes
+
+![Survival after a sudden push](push_survival.png)
+
+*Flat ground, 512 robots per point, a push in a random direction. v3 at 3000 iterations.*
+
+v3 survives a 3 m/s push 87.3% of the time, against 68.6% for stock and 45.9% for v1. The hardest push in training was
+1.41 m/s. By 4 m/s v3 is no better than stock (52.0% against 52.5%). Training longer did not improve this: v3
+survived 3 m/s 92.2% of the time at iteration 1500 and 85.5% at 2400.
 
 ## Four things that went wrong, and what each one taught
 
@@ -84,18 +103,18 @@ covers less than half the distance it was told to moves down. One that beats the
 Both use v3's setup for 1500 iterations and are compared with v3 at 1500. The ablation runs have the action cap
 and v3's first 1500 iterations did not; the cap made no difference to v3's test scores.
 
-| | Up stairs, all heights | Up 15.5–20 cm | All terrain | Status |
+| | Up stairs, all heights | Up 15.5–20 cm | All terrain | Survives 3 m/s push |
 |---|---|---|---|---|
-| v3 at 1500 iterations | 66.8% | 8.8% | 90.5% | done |
-| No curriculum: random difficulty from the start | 31.5% | 0% (of 240) | 83.3% | done |
-| Symmetric critic: no extra information | 95.0% | 83.3% | 96.9% | done, one seed; second seed queued |
+| v3 at 1500 iterations | 66.8% | 8.8% | 90.5% | 92.2% |
+| No curriculum: random difficulty from the start | 31.5% | 0% (of 240) | 83.3% | 77.0% |
+| Symmetric critic: no extra information | 95.0% | 83.3% | 96.9% | 79.7% |
 
 **The curriculum pays off almost entirely on the way up.** Without it the robot climbs 81–100% of
 stairs up to 9.5 cm, 30% at 9.5–11 cm and none above 12.5 cm. On every other terrain it stays within 3 points of v3.
-One seed each, so the size of the gap is
-uncertain, but it fell short of both runs that had a curriculum. This run was paused at iteration 800 and continued from the checkpoint.
+One seed each, so the size of the gap is uncertain, but it fell short of both runs that had a curriculum.
+This run was paused at iteration 800 and continued from the checkpoint.
 
-**The critic's extra information did not help here; the run without it did better.** That is the opposite of what I
+**The critic's extra information did not help here; the run without it climbed better.** That is the opposite of what I
 expected, and one pair of runs cannot say why. Both runs climbed the same curriculum, with the symmetric one about 300
 iterations ahead on up stairs by the end. Success on tall stairs rises steeply at that stage (v3 went from 8.8% to 76.7%
 between iterations 1500 and 2400), so a modest lead turns into a large gap. The runs also differ in the action cap, which
@@ -107,6 +126,4 @@ project has no evidence that a privileged critic helps.
 - One training seed per policy. How soon a run stops crouching varies a lot between runs, so differences between
   versions are partly luck.
 - v3 trained for longer than v1, v2 and stock.
-- Hard pushes: v3 survived a 3 m/s push 92.2% of the time at iteration 1499 and 85.5% at 2400. The final
-  checkpoint's push test is queued.
 - Everything here is simulation.

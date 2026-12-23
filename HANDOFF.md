@@ -6,26 +6,20 @@ Blind quadruped locomotion (Unitree Go2) by teacher-student distillation in Isaa
 
 ## Where things stand (2026-12-23)
 
-- **Phases 0, 0.5, 1**: done. Phase 1's logged "eval" errors used a wrong metric (see the correction
-  at the top of the experiment log); re-measuring them is on the list below.
-- **Phase 2, rough-terrain teacher: gate passed on 2026-12-23.** Teacher v3 at 3000 iterations climbs 15.5-20 cm
-  stairs 92.9% of the time and succeeds in 98.6% of all trials (stock: 1.3% and 83.7%). The full story, figures
-  and limits are in `docs/30_teacher/README.md`.
-  - Running since 15:20 on 2026-12-23: `ablation_no_curriculum` (from checkpoint 800), then `ablation_symmetric_critic`,
-    then the final tests: v3 and stock on fresh terrain (`terrain_eval_final_fresh_*.json`), pushes (`push_eval_final.json`),
-    the Phase 1 flat policy re-measured, and videos in `media/`. Progress: `logs/console/resume_queue.log`.
-- **Phase 3, distillation**: code written and tested for all students, plus a probe of what their memory holds. Design:
-  `docs/40_distillation/README.md`. The seven runs start by themselves after the Phase 2 queue; progress in
-  `logs/console/phase3_queue.log`. Restarting `study/prep/paused_queue/phase3.sh` (local) skips finished runs.
+- **Phases 0, 0.5, 1**: done. The flat policy tracks to 0.058 m/s, but 6.6% of robots fall within 20 s (re-measured 2026-12-23).
+- **Phase 2, rough-terrain teacher: done.** On terrain never used to pick the checkpoint, teacher v3 (3000 iterations) climbs
+  15.5-20 cm stairs 88.8% of the time and succeeds in 98.2% of all trials (stock: 0.8% and 83.6%). Report: `docs/30_teacher/README.md`.
+  - Open question: removing the critic's extra information gave a *better* run. A second seed of both versions is queued.
+- **Phase 3, distillation: training since 19:05 on 2026-12-23.** Nine runs back to back: `dagger_gru`, `bc_gru`, `dagger_mlp`,
+  `blind_mlp`, `blind_gru`, `rma_gru`, `dagger_ssm`, then the two second seeds. Each is tested as it finishes. Progress:
+  `logs/console/phase3_queue.log`. Restarting `study/prep/paused_queue/phase3.sh` (local) skips finished runs. Design:
+  `docs/40_distillation/README.md`.
 
 ## Next steps, in order
 
-1. Fill the ablation table, the fresh-terrain result and the push figure into `docs/30_teacher/README.md`
-   (`python scripts/plot_teacher.py --export-curves` redraws the figures).
-2. Correct the Phase 1 numbers with the re-measured flat policy.
-3. Phase 3, in this agreed order: DAgger GRU student, behaviour cloning, no-memory student, blind RL
-   (`-Blind-v0`, `-BlindGRU-v0`); then an RMA-style adaptation module; then a state-space or attention
-   student against the GRU; MuJoCo sim-to-sim last.
+1. As runs finish, fill the comparison table and the memory-probe result into `docs/40_distillation/README.md`.
+2. Settle the critic ablation in `docs/30_teacher/README.md` with the second seeds.
+3. MuJoCo sim-to-sim with the best student.
 
 ## Commands
 
